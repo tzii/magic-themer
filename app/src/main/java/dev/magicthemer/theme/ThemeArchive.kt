@@ -1,5 +1,7 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import java.io.File
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
@@ -234,7 +236,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             require(bytes.size in pngSignature.size..MAX_ICON_BYTES) { "Icon exceeds the supported PNG size." }
             require(pngSignature.indices.all { bytes[it] == pngSignature[it] }) { "Icon is not a PNG." }
             totalBytes += bytes.size
-            require(totalBytes <= MAX_TOTAL_ICON_BYTES) { "Rendered icons exceed 120 MiB. Turn Whole icon pack off." }
+            if (totalBytes > MAX_TOTAL_ICON_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_ICONS_TOO_LARGE))
         }
 
         override fun close() {
@@ -336,12 +338,10 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
         unlockPreviewBytes: Int = 0,
         extraOuterBytes: Long = 0,
     ) {
-        require(innerBytes in 0..ThemeEditor.MAX_MEMBER_BYTES) { "Packed icons ZIP exceeds 128 MiB; select fewer icons." }
+        if (innerBytes !in 0..ThemeEditor.MAX_MEMBER_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_EXPORT_TOO_LARGE))
         require(rawIconBytes in 0..MAX_TOTAL_ICON_BYTES && descriptionBytes >= 0 && previewBytes >= 0 && iconsPreviewBytes >= 0 && unlockPreviewBytes >= 0 && extraOuterBytes >= 0) { "Invalid packed theme size." }
         val outerMemberBytes = descriptionBytes.toLong() + previewBytes + iconsPreviewBytes + unlockPreviewBytes + extraOuterBytes + 11
-        require(rawIconBytes + outerMemberBytes <= ThemeEditor.MAX_EXPANDED_BYTES - innerBytes) {
-            "Packed theme data exceeds the 512 MiB import limit; select fewer icons or use smaller previews."
-        }
+        if (rawIconBytes + outerMemberBytes > ThemeEditor.MAX_EXPANDED_BYTES - innerBytes) throw NoticeException(Notice(Notice.Kind.THEME_EXPORT_TOO_LARGE))
     }
 
     private fun xmlEscape(value: String): String = buildString {

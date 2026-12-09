@@ -1,6 +1,10 @@
-- Optional fallback styling (pack mask, backgrounds, and overlay) for unmatched apps (experimental).
-- Optional live calendar icon support with dynamic HONOR background and date color (experimental).
-- Italian UI translation and Android string resources for future languages.
-- Share "Needs icon" list as a formatted icon request for pack authors.
-- Updated Gradle, AGP, Kotlin, Material Components, and Android 17 target SDK.
-- Redrawn mascot launcher icon.
+- Save straight to a chosen folder; Saved themes list to edit again.
+- Wallpaper from your icon packs or a photo (experimental).
+- Previews fit HONOR's grids; refresh older previews.
+- Style unmatched apps like the pack (experimental).
+- Live calendar icon (experimental).
+- Italian translation.
+- Share missing icons as an icon request.
+- Exports up to 120 MiB.
+- Folding the phone no longer cancels an export; asks before discarding unsaved changes.
+- Android 17 and a redrawn icon.

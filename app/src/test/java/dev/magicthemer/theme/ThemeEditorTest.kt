@@ -186,7 +186,7 @@ class ThemeEditorTest {
         val aliases = LinkedHashMap(assets).apply { put("res/other/com.example.first.png", png) }
         val document = ThemeEditor.open(theme(iconEntries = aliases))
         assertEquals("com.example.first.png", document.iconEntries["com.example.first"])
-        assertTrue(document.warnings.any { it.contains("several icon paths") })
+        assertTrue(document.warnings.any { it.english.contains("several icon paths") })
         val icons = unzip(unzip(edit(document, replacements = mapOf("com.example.first" to replacementPng))).getValue("icons"))
         assertArrayEquals(replacementPng, icons["com.example.first.png"])
         assertArrayEquals(replacementPng, icons["res/other/com.example.first.png"])
@@ -196,7 +196,7 @@ class ThemeEditorTest {
     @Test fun preservesLegacyRootBriefInfoCaseAndUnchangedMetadataAttributes() {
         val legacy = """<HwTheme flag="legacy"><title role="label">Original</title><designer>Artist</designer><version>6.0.9</version><briefinfo>Existing description</briefinfo><other enabled="yes"/></HwTheme>""".toByteArray()
         val document = ThemeEditor.open(theme(description = legacy))
-        assertFalse(document.warnings.any { it.contains("legacy Huawei") })
+        assertFalse(document.warnings.any { it.english.contains("legacy Huawei") })
         val metadata = xml(unzip(edit(document, briefInfo = "Updated legacy description")).getValue("description.xml"))
         assertEquals("HwTheme", metadata.documentElement.tagName)
         assertEquals("label", (metadata.getElementsByTagName("title").item(0) as org.w3c.dom.Element).getAttribute("role"))
@@ -215,6 +215,62 @@ class ThemeEditorTest {
         assertArrayEquals(large, entries["preview/preview_icons_0.jpg"])
         assertArrayEquals(unrelated.getValue("preview/cover.jpg"), entries["preview/cover.jpg"])
         ThemeEditor.close(document)
+    }
+
+    @Test fun refreshedIconsPreviewReplacesAMatchingLockScreenPreviewOnly() {
+        val old = ThemePreview.withMarker(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 7))
+        val fresh = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 8)
+        // Same length as the old preview, so the byte comparison (not the size check) decides.
+        val authored = ThemePreview.withMarker(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 9))
+        val matching = ThemeEditor.open(theme(extras = unrelated + mapOf("preview/preview_icons_0.jpg" to old, "preview/preview_unlock_0.jpg" to old)))
+        assertArrayEquals(old, matching.iconsPreview)
+        assertTrue(matching.hasCurrentGeneratedPreview)
+        val saved = unzip(edit(matching, preview = fresh, iconsPreview = fresh))
+        assertArrayEquals(fresh, saved["preview/preview_icons_0.jpg"])
+        assertArrayEquals(fresh, saved["preview/preview_unlock_0.jpg"])
+        ThemeEditor.close(matching)
+
+        val distinct = ThemeEditor.open(theme(extras = unrelated + mapOf("preview/preview_icons_0.jpg" to old, "preview/preview_unlock_0.jpg" to authored)))
+        val kept = unzip(edit(distinct, preview = fresh, iconsPreview = fresh))
+        assertArrayEquals(authored, kept["preview/preview_unlock_0.jpg"])
+        ThemeEditor.close(distinct)
+
+        val plain = ThemeEditor.open(theme())
+        assertNull(plain.iconsPreview)
+        assertFalse(plain.hasCurrentGeneratedPreview)
+        ThemeEditor.close(plain)
+    }
+
+    @Test fun wallpaperIsAddedOrReplacedForHomeAndLockScreen() {
+        val wallpaper = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 5)
+        val others = unrelated.filterKeys { !it.startsWith("wallpaper/") }
+        val plain = ThemeEditor.open(theme(extras = others))
+        assertFalse(plain.hasWallpaper)
+        val added = ByteArrayOutputStream().also {
+            ThemeEditor.write(plain, it, plain.title, plain.designer, plain.briefInfo, emptyMap(), wallpaper = wallpaper)
+        }.toByteArray()
+        val addedEntries = unzip(added)
+        assertArrayEquals(wallpaper, addedEntries[ThemeEditor.HOME_WALLPAPER])
+        assertArrayEquals(wallpaper, addedEntries[ThemeEditor.UNLOCK_WALLPAPER])
+        assertTrue("wallpaper/" in addedEntries)
+        others.forEach { (name, bytes) -> assertArrayEquals(bytes, addedEntries[name]) }
+        ThemeEditor.close(plain)
+        // The usual fixture already carries a home wallpaper without a folder record.
+        val existing = ThemeEditor.open(theme())
+        assertTrue(existing.hasWallpaper)
+        ThemeEditor.close(existing)
+
+        val reopened = ThemeEditor.open(writeFile(added))
+        assertTrue(reopened.hasWallpaper)
+        val replacement = byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 6)
+        val replaced = unzip(ByteArrayOutputStream().also {
+            ThemeEditor.write(reopened, it, reopened.title, reopened.designer, reopened.briefInfo, emptyMap(), wallpaper = replacement)
+        }.toByteArray())
+        assertArrayEquals(replacement, replaced[ThemeEditor.HOME_WALLPAPER])
+        assertArrayEquals(replacement, replaced[ThemeEditor.UNLOCK_WALLPAPER])
+        assertEquals(1, replaced.keys.count { it == "wallpaper/" })
+        rejects { ThemeEditor.write(reopened, ByteArrayOutputStream(), reopened.title, reopened.designer, reopened.briefInfo, emptyMap(), wallpaper = png) }
+        ThemeEditor.close(reopened)
     }
 
     @Test fun rejectsUnsafeOrDuplicateArchivePathsAndDtdBeforeCaching() {

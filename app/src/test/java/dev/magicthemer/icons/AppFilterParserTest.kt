@@ -26,7 +26,7 @@ class AppFilterParserTest {
             <item component="ComponentInfo{com.good.app/.Main}" drawable="good"/>
             </resources>""")
         assertEquals(listOf("good"), result.mappings.map { it.drawableName })
-        assertTrue(result.warnings.any { it.startsWith("3 invalid") })
+        assertTrue(result.warnings.any { it.english.startsWith("3 invalid") })
     }
 
     @Test fun calendarSnapshotOverridesStaticEntryRegardlessOfOrder() {
@@ -35,15 +35,15 @@ class AppFilterParserTest {
             <item component="ComponentInfo{com.calendar.app/.Main}" drawable="calendar_static"/>
             </resources>""")
         assertEquals(listOf("calendar_7"), result.mappings.map { it.drawableName })
-        assertTrue(result.warnings.any { it.contains("snapshot for day 7") })
+        assertTrue(result.warnings.any { it.english.contains("snapshot for day 7") })
     }
 
     @Test fun reportsUnsupportedFallbackAndDynamicClock() {
         val result = parse("""<resources><iconback img2="back2" img1="back1"/><iconmask img1="mask"/><iconupon img1="upon"/>
             <scale factor="0.75"/><dynamic-clock drawable="clock"/></resources>""")
         assertEquals(2, result.warnings.size)
-        assertTrue(result.warnings.any { it.contains("unmapped apps") })
-        assertTrue(result.warnings.any { it.contains("hands do not update") })
+        assertTrue(result.warnings.any { it.english.contains("unmapped apps") })
+        assertTrue(result.warnings.any { it.english.contains("hands do not update") })
         assertEquals(listOf("back1", "back2"), result.fallbackStyle.backgrounds)
         assertEquals(listOf("mask"), result.fallbackStyle.masks)
         assertEquals(listOf("upon"), result.fallbackStyle.upons)

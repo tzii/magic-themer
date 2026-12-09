@@ -1,5 +1,7 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -34,6 +36,10 @@ object ThemeEditor {
     const val MAX_METADATA_BYTES = 1024 * 1024
     const val MAX_ICON_BYTES = 512 * 1024
     const val MAX_PREVIEW_BYTES = 4 * 1024 * 1024
+    private const val ICONS_PREVIEW = "preview/preview_icons_0.jpg"
+    private const val UNLOCK_PREVIEW = "preview/preview_unlock_0.jpg"
+    const val HOME_WALLPAPER = "wallpaper/home_wallpaper_0.jpg"
+    const val UNLOCK_WALLPAPER = "wallpaper/unlock_wallpaper_0.jpg"
 
     private val packagePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")
     private val launcherAliasPattern = Regex(":[A-Z_]+\\.png")
@@ -41,18 +47,19 @@ object ThemeEditor {
 
     /** [file] must be the app's private working copy; its contents are never changed. */
     fun open(file: File): ThemeDocument {
-        require(file.isFile && file.length() in 1..MAX_ARCHIVE_BYTES) { "Theme file is missing or exceeds 256 MiB." }
+        if (!file.isFile || file.length() !in 1..MAX_ARCHIVE_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_FILE_TOO_LARGE))
         val cache = File.createTempFile("theme-icons-", ".zip", file.absoluteFile.parentFile)
         try {
             val budget = Budget()
             var description: ByteArray? = null
             var foundIcons = false
             var outerNames: Set<String> = emptySet()
+            var iconsPreview: ByteArray? = null
             ZipFile(file, StandardCharsets.UTF_8).use { zip ->
                 val entries = checkedEntries(zip)
                 outerNames = entries.map { it.name }.toSet()
-                require(entries.any { it.name == "description.xml" && !it.isDirectory }) { "Theme has no description.xml." }
-                require(entries.any { it.name == "icons" && !it.isDirectory }) { "Theme has no extensionless icons ZIP module." }
+                if (entries.none { it.name == "description.xml" && !it.isDirectory }) throw NoticeException(Notice(Notice.Kind.THEME_NOT_A_THEME))
+                if (entries.none { it.name == "icons" && !it.isDirectory }) throw NoticeException(Notice(Notice.Kind.THEME_NO_ICONS_MODULE))
                 entries.forEach { entry ->
                     when (entry.name) {
                         "description.xml" -> {
@@ -65,6 +72,11 @@ object ThemeEditor {
                             readEntry(zip, entry, budget, sink)
                             foundIcons = true
                         }
+                        ICONS_PREVIEW -> if (!entry.isDirectory && entry.size in 3..MAX_PREVIEW_BYTES.toLong()) {
+                            val buffer = ByteArrayOutputStream()
+                            readEntry(zip, entry, budget, buffer, MAX_PREVIEW_BYTES.toLong())
+                            iconsPreview = buffer.toByteArray()
+                        } else readEntry(zip, entry, budget)
                         else -> readEntry(zip, entry, budget)
                     }
                 }
@@ -91,18 +103,21 @@ object ThemeEditor {
             val mappedPaths = paths.mapValues { (_, entries) -> entries.sortedWith(compareBy({ it.count { c -> c == '/' } }, { it })) }
             val repairable = onlyFlatPackageIcons && isMinimalOldExport(xml, outerNames)
             val warnings = buildList {
-                if (mappedPaths.isEmpty()) add("No static package PNG icons were found; dynamic icons and configuration are preserved.")
-                if (mappedPaths.values.any { it.size > 1 }) add("Some packages have several icon paths; replacements update each matching path.")
-                if (repairable) add("This minimal legacy theme can be converted to the experimental HONOR compatibility profile.")
+                if (mappedPaths.isEmpty()) add(Notice(Notice.Kind.THEME_NO_STATIC_ICONS))
+                if (mappedPaths.values.any { it.size > 1 }) add(Notice(Notice.Kind.THEME_SEVERAL_ICON_PATHS))
+                if (repairable) add(Notice(Notice.Kind.THEME_REPAIRABLE))
             }
             return ThemeDocument(
                 file.absoluteFile, metadataText(xml, "title"), metadataText(xml, "designer"),
                 metadataText(xml, "briefInfo", "briefinfo"), mappedPaths.mapValues { it.value.first() },
-                warnings, repairable, "com.hihonor.android.launcher" in outerNames, cache, mappedPaths, digest(file), digest(cache),
+                warnings, repairable, "com.hihonor.android.launcher" in outerNames, iconsPreview, HOME_WALLPAPER in outerNames, cache, mappedPaths, digest(file), digest(cache),
             )
+        } catch (failure: Error) {
+            cache.delete(); throw failure
         } catch (failure: Exception) {
             cache.delete()
-            throw IllegalArgumentException("Cannot open this theme: ${failure.message ?: "invalid archive"}", failure)
+            if (failure is NoticeException) throw failure
+            throw NoticeException(Notice(Notice.Kind.THEME_CANNOT_OPEN, listOf(failure.message ?: "invalid archive")), failure)
         }
     }
 
@@ -131,6 +146,7 @@ object ThemeEditor {
         upgradeMinimalProfile: Boolean = false,
         fallbackStyle: ThemeFallbackStyle? = null,
         dynamicCalendar: ThemeDynamicCalendar? = null,
+        wallpaper: ByteArray? = null,
     ) {
         checkText(title, 64, "Theme title", allowBlank = false)
         checkText(designer, 128, "Designer")
@@ -159,13 +175,13 @@ object ThemeEditor {
         removedPackages.forEach(::checkPackage)
         require(replacements.keys.intersect(removedPackages).isEmpty()) { "An icon cannot be replaced and removed at the same time." }
         require(!upgradeMinimalProfile || document.compatibilityRepairAvailable) { "Only the supported minimal legacy profile can use this compatibility conversion." }
-        listOfNotNull(preview, iconsPreview).forEach { jpeg ->
+        listOfNotNull(preview, iconsPreview, wallpaper).forEach { jpeg ->
             require(jpeg.size in 3..MAX_PREVIEW_BYTES && jpeg[0] == 0xff.toByte() && jpeg[1] == 0xd8.toByte() && jpeg[2] == 0xff.toByte()) {
                 "Preview must be a JPEG of at most 4 MiB."
             }
         }
-        require(digest(document.sourceFile).contentEquals(document.sourceDigest)) { "Source theme changed; import it again." }
-        require(digest(document.iconsFile).contentEquals(document.iconsDigest)) { "Working icons changed; import the theme again." }
+        if (!digest(document.sourceFile).contentEquals(document.sourceDigest)) throw NoticeException(Notice(Notice.Kind.THEME_SOURCE_CHANGED))
+        if (!digest(document.iconsFile).contentEquals(document.iconsDigest)) throw NoticeException(Notice(Notice.Kind.THEME_SOURCE_CHANGED))
 
         val iconChanges = replacements.isNotEmpty() || removedPackages.isNotEmpty() || replaceAllIcons || upgradeMinimalProfile || activeFallback != null || dynamicCalendar != null
         val editedIcons = if (iconChanges) File.createTempFile("theme-edited-", ".zip", document.sourceFile.parentFile) else null
@@ -197,17 +213,29 @@ object ThemeEditor {
                 val changed = linkedMapOf<String, ByteArray>()
                 if (!newXml.contentEquals(originalXml)) changed["description.xml"] = newXml
                 preview?.let { changed["preview/icon_small.jpg"] = it }
-                iconsPreview?.let { changed["preview/preview_icons_0.jpg"] = it }
+                iconsPreview?.let { changed[ICONS_PREVIEW] = it }
+                // A lock screen preview that repeated the old icons preview follows the new one.
+                if (iconsPreview != null && !upgradeMinimalProfile && document.iconsPreview != null) {
+                    entries.firstOrNull { it.name == UNLOCK_PREVIEW && !it.isDirectory && it.size == document.iconsPreview.size.toLong() }?.let { entry ->
+                        val unlock = ByteArrayOutputStream().also { readEntry(source, entry, Budget(), it, MAX_PREVIEW_BYTES.toLong()) }.toByteArray()
+                        if (unlock.contentEquals(document.iconsPreview)) changed[UNLOCK_PREVIEW] = iconsPreview
+                    }
+                }
                 if (upgradeMinimalProfile) {
                     changed["unlock/theme.xml"] = "<HWTheme />".toByteArray(StandardCharsets.UTF_8)
                     val unlockPreview = iconsPreview ?: preview ?: entries.firstOrNull {
-                        it.name == "preview/preview_icons_0.jpg" || it.name == "preview/icon_small.jpg"
+                        it.name == ICONS_PREVIEW || it.name == "preview/icon_small.jpg"
                     }?.let { entry ->
                         ByteArrayOutputStream().also {
                             readEntry(source, entry, Budget(), it, MAX_PREVIEW_BYTES.toLong())
                         }.toByteArray()
                     }
-                    unlockPreview?.let { changed["preview/preview_unlock_0.jpg"] = it }
+                    unlockPreview?.let { changed[UNLOCK_PREVIEW] = it }
+                }
+                wallpaper?.let {
+                    changed[HOME_WALLPAPER] = it
+                    changed[UNLOCK_WALLPAPER] = it
+                    if (entries.none { entry -> entry.name == "wallpaper/" }) changed["wallpaper/"] = ByteArray(0)
                 }
                 if (dynamicCalendar != null && entries.none { it.name == "com.hihonor.android.launcher" }) {
                     val launcher = File.createTempFile("theme-edited-launcher-", ".zip", document.sourceFile.parentFile)

@@ -1,5 +1,7 @@
 package dev.magicthemer.icons
 
+import dev.magicthemer.Notice
+
 data class IconPack(val packageName: String, val label: String)
 
 /** Fallback styling declared by a pack's appfilter.xml for apps without explicit icons. */
@@ -23,7 +25,7 @@ data class CalendarMapping(
 data class PackData(
     val pack: IconPack,
     val mappings: List<IconMapping>,
-    val warnings: List<String>,
+    val warnings: List<Notice>,
     val drawables: List<String> = mappings.map { it.drawableName }.distinct(),
     /** Metadata can name resources that no longer exist in the installed APK. */
     val unavailableDrawables: Set<String> = emptySet(),

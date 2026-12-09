@@ -102,7 +102,7 @@ def main():
     ui.adb("shell", "logcat", "-c")
     for path in inputs:
         ui.adb("push", str(path), "/sdcard/Download/" + path.name)
-    for filename in ("QA Chic Verified-edited.hnt", "QA Repaired Verified-edited.hnt"):
+    for filename in ("QA Chic Verified.hnt", "QA Repaired Verified.hnt"):
         ui.adb("shell", "rm", "-f", "'/sdcard/Download/" + filename + "'")
     ui.start()
     open_theme(ui, inputs[0].name, "chicv6")
@@ -116,7 +116,7 @@ def main():
     dismiss_saved(ui)
     ui.adb("shell", "wm", "size", "reset")
     ui.await_enabled("Save theme copy", timeout=180)
-    working_output = pull(ui, out, "QA Chic Verified-edited.hnt")
+    working_output = pull(ui, out, "QA Chic Verified.hnt")
     report = {"working_copy": verify(inputs[0], working_output)}
     report["large_save_picker_resize"] = True
     print("PASS: 96.7 MB working theme imported, saved; all modules and inner assets preserved", flush=True)
@@ -130,7 +130,7 @@ def main():
     ui.tap(ui.find("Save theme copy"))
     ui.save_document(timeout=180)
     dismiss_saved(ui)
-    repaired_output = pull(ui, out, "QA Repaired Verified-edited.hnt")
+    repaired_output = pull(ui, out, "QA Repaired Verified.hnt")
     report["repaired_copy"] = verify(inputs[1], repaired_output, repair=True)
     final_hashes = [hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs]
     assert initial_hashes == final_hashes

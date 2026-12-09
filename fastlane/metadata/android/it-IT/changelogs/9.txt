@@ -1,6 +1,10 @@
-- Stile opzionale per app senza icona con maschera, sfondi e cornice del pacchetto (sperimentale).
-- Supporto opzionale per icona calendario dinamica HONOR con sfondo e colore data (sperimentale).
-- Traduzione italiana dell'interfaccia e risorse stringa pronte per altre lingue.
-- Condivisione dell'elenco "Senza icona" come richiesta icone per gli autori dei pacchetti.
-- Aggiornamento di Gradle, AGP, Kotlin, Material Components e Android 17 (targetSdk 37).
-- Nuova icona mascotte ridisegnata.
+- Salva in una cartella scelta; elenco Temi salvati da riaprire.
+- Sfondo dai pacchetti di icone o da una foto (sperimentale).
+- Anteprime adatte alle griglie HONOR.
+- Stile del pacchetto per app senza icona (sperimentale).
+- Icona calendario dinamica (sperimentale).
+- Traduzione italiana.
+- Condividi le icone mancanti come richiesta.
+- Esportazioni fino a 120 MiB.
+- Piegare il telefono non annulla l'esportazione; chiede prima di scartare modifiche.
+- Android 17 e icona ridisegnata.
