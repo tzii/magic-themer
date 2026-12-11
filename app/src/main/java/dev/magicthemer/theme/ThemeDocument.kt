@@ -1,5 +1,6 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
 import java.io.File
 
 /** A validated theme plus a private, file-backed working copy of its icons module. */
@@ -10,9 +11,13 @@ data class ThemeDocument internal constructor(
     val designer: String,
     val briefInfo: String,
     val iconEntries: Map<String, String>,
-    val warnings: List<String>,
+    val warnings: List<Notice>,
     val compatibilityRepairAvailable: Boolean,
     val hasLauncherModule: Boolean = false,
+    /** The theme's `preview/preview_icons_0.jpg`, when present and at most 4 MiB. */
+    val iconsPreview: ByteArray? = null,
+    /** True when the theme carries `wallpaper/home_wallpaper_0.jpg`. */
+    val hasWallpaper: Boolean = false,
     internal val iconsFile: File,
     internal val packageEntries: Map<String, List<String>>,
     internal val sourceDigest: ByteArray,
@@ -20,4 +25,8 @@ data class ThemeDocument internal constructor(
 ) {
     val sourceSha256: String get() = ThemeExportHistory.hex(sourceDigest)
     val iconsSha256: String get() = ThemeExportHistory.hex(iconsDigest)
+    /** True when this version's layout drew the icons preview. */
+    val hasCurrentGeneratedPreview: Boolean get() = ThemePreview.hasMarker(iconsPreview)
+    /** True when any tagged Magic Themer version drew the icons preview. */
+    val hasTaggedGeneratedPreview: Boolean get() = ThemePreview.generatedMarker(iconsPreview) != null
 }

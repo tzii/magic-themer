@@ -79,6 +79,19 @@ class Driver:
         """The Open .hnt button only shows before a source is chosen; the menu entry always works."""
         self.tap(self.header_control("More options"))
         self.tap(self.await_text("Open theme file"))
+        self.discard_if_asked()
+
+    def new_theme(self):
+        self.tap(self.header_control("More options"))
+        self.tap(self.await_text("New theme"))
+        self.discard_if_asked()
+
+    def discard_if_asked(self):
+        """New theme and Open theme file confirm first when edits haven't been saved."""
+        time.sleep(0.5)
+        nodes = self.state()
+        if self.find("Discard unsaved changes?", nodes) is not None:
+            self.tap(self.find("Discard", nodes))
 
     def header_control(self, *labels):
         """Reveal the collapsing toolbar/source card by scrolling back toward the top."""
@@ -180,7 +193,22 @@ class Driver:
         self.tap(self.await_text("Download"))
         self.tap(self.reveal(filename))
 
+    def device_download(self):
+        """Device storage → Download. The Downloads root intermittently loses the
+        .partial rename back ("Identical paths …; not moving") and fails verification."""
+        nodes = self.state()
+        root = self.find("Show roots", nodes) or self.find("Navigate up", nodes)
+        if root is None:
+            return
+        self.tap(root)
+        self.await_text("sdk_gphone64_x86_64")
+        device = next((n for n in self.state() if n.get("text") == "sdk_gphone64_x86_64" and n.get("resource-id") == "android:id/title"), None)
+        self.tap(device)
+        self.await_text("Files on sdk_gphone64_x86_64")
+        self.tap(self.await_text("Download"))
+        time.sleep(0.5)
+
     def save_document(self, timeout=60):
         self.await_text("Save", timeout=timeout)
-        self.downloads()
+        self.device_download()
         self.tap(self.await_text("Save"))

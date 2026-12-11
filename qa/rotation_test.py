@@ -14,7 +14,7 @@ parser.add_argument("--output", default="qa/output/v3")
 args = parser.parse_args()
 out = ROOT / args.output
 ui = Driver(args.serial, out, args.adb)
-ui.adb("shell", "rm", "-f", "'/sdcard/Download/QA Rotation-edited.hnt'")
+ui.adb("shell", "rm", "-f", "'/sdcard/Download/QA Rotation.hnt'")
 ui.await_text("Save theme copy")
 ui.screenshot("05-gallery-light.png")
 ui.choose_pack()
@@ -36,8 +36,8 @@ time.sleep(1)
 ui.save_document()
 ui.await_text("Theme saved", timeout=45)
 ui.tap(ui.find("Done"))
-target = out / "QA Rotation-edited.hnt"
-ui.adb("pull", "/sdcard/Download/QA Rotation-edited.hnt", str(target))
+target = out / "QA Rotation.hnt"
+ui.adb("pull", "/sdcard/Download/QA Rotation.hnt", str(target))
 report = check_edit(out / "QA Base pulled.hnt", target, "QA Rotation",
     ["com.android.settings", "org.example.uninstalled", "com.tzii.magicthemer", "dev.magicthemer.fixture", "com.example.future"])
 ui.adb("shell", "wm", "size", "reset")

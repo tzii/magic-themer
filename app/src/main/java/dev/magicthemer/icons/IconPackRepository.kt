@@ -1,5 +1,7 @@
 package dev.magicthemer.icons
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -48,7 +50,7 @@ class IconPackRepository(context: Context) {
     fun load(pack: IconPack): PackData {
         require(AppFilterParser.validPackageName(pack.packageName)) { "Invalid icon pack package name." }
         val resources = resources(pack.packageName)
-        val warnings = ArrayList<String>()
+        val warnings = ArrayList<Notice>()
         val appfilter = readMetadata(
             resources, pack.packageName, "appfilter", warnings, readAll = false,
             parseCompiled = { res, id ->
@@ -80,15 +82,15 @@ class IconPackRepository(context: Context) {
         drawables += mappings.map { it.drawableName }
         require(drawables.size <= DrawableListParser.MAX_DRAWABLES) { "The combined icon catalogue exceeds the 100,000 icon limit." }
         if (appfilter == null) {
-            if (drawables.isEmpty()) throw IllegalArgumentException("No readable icon metadata was found in ${pack.label}. ${warnings.joinToString(" ")}")
-            warnings += "No readable appfilter.xml was found; browse the artwork and assign icons to apps manually."
+            if (drawables.isEmpty()) throw NoticeException(Notice(Notice.Kind.PACK_NO_METADATA, listOf(pack.label, warnings.joinToString(" ") { it.english })))
+            warnings += Notice(Notice.Kind.PACK_NO_APPFILTER)
         }
         // Check names once while loading metadata. This does not decode bitmaps
         // or inflate vectors, so missing mappings can be marked before scrolling
         // their thumbnails into view or attempting an export.
         val unavailable = drawables.filterTo(linkedSetOf()) { drawableId(resources, pack.packageName, it) == 0 }
         if (unavailable.isNotEmpty()) {
-            warnings += "${unavailable.size} catalogue resources are missing from the installed icon pack. Choose another icon for affected apps."
+            warnings += Notice(Notice.Kind.PACK_MISSING_RESOURCES, listOf(unavailable.size))
         }
         val rawStyle = appfilter?.fallbackStyle ?: PackFallbackStyle()
         val fallbackStyle = PackFallbackStyle(
@@ -162,6 +164,88 @@ class IconPackRepository(context: Context) {
         }
     }
 
+    /**
+     * Wallpapers bundled inside [pack]: listed in a string array, named like
+     * `wallpaper_1`, or stored in an assets folder. Call on a background thread;
+     * only image headers are read.
+     */
+    fun wallpapers(pack: IconPack, catalogue: Collection<String> = emptyList()): List<PackWallpaper> {
+        if (!AppFilterParser.validPackageName(pack.packageName)) return emptyList()
+        val resources = runCatching { resources(pack.packageName) }.getOrNull() ?: return emptyList()
+        val found = linkedMapOf<String, PackWallpaper>()
+        fun addDrawable(name: String) {
+            if (found.size >= PackWallpapers.MAX_WALLPAPERS || name in found) return
+            val id = drawableId(resources, pack.packageName, name)
+            if (id == 0) return
+            val size = runCatching { rasterSize(resources, id) }.getOrNull() ?: return
+            if (PackWallpapers.isWallpaperSize(size.first, size.second)) found[name] = PackWallpaper(pack.packageName, PackWallpaper.Kind.DRAWABLE, name)
+        }
+        for (arrayName in PackWallpapers.ARRAY_NAMES) {
+            val id = resources.getIdentifier(arrayName, "array", pack.packageName)
+            if (id == 0) continue
+            runCatching { resources.getStringArray(id) }.getOrNull()?.forEach { entry -> PackWallpapers.drawableName(entry)?.let(::addDrawable) }
+        }
+        catalogue.filter(PackWallpapers::looksLikeWallpaper).forEach(::addDrawable)
+        PackWallpapers.candidateNames().forEach(::addDrawable)
+        for (folder in PackWallpapers.ASSET_FOLDERS) {
+            val files = runCatching { resources.assets.list(folder) }.getOrNull() ?: continue
+            for (file in files.sorted()) {
+                if (found.size >= PackWallpapers.MAX_WALLPAPERS) break
+                val path = "$folder/$file"
+                if (!PackWallpapers.isAssetPath(path)) continue
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                runCatching { resources.assets.open(path).use { BitmapFactory.decodeStream(it, null, bounds) } }
+                if (PackWallpapers.isWallpaperSize(bounds.outWidth, bounds.outHeight)) found[path] = PackWallpaper(pack.packageName, PackWallpaper.Kind.ASSET, path)
+            }
+        }
+        return found.values.toList()
+    }
+
+    /** Decode a pack wallpaper so its longer side is at most [maxSide], keeping its shape. Null when unreadable. */
+    fun renderWallpaper(wallpaper: PackWallpaper, maxSide: Int): Bitmap? {
+        require(maxSide in 32..4096) { "Wallpaper size must be between 32 and 4096 pixels." }
+        if (!AppFilterParser.validPackageName(wallpaper.packPackage)) return null
+        return try {
+            val resources = resources(wallpaper.packPackage)
+            val open: () -> InputStream = when (wallpaper.kind) {
+                PackWallpaper.Kind.ASSET -> {
+                    if (!PackWallpapers.isAssetPath(wallpaper.name)) return null
+                    { resources.assets.open(wallpaper.name) }
+                }
+                PackWallpaper.Kind.DRAWABLE -> {
+                    if (!AppFilterParser.validDrawableName(wallpaper.name)) return null
+                    val id = drawableId(resources, wallpaper.packPackage, wallpaper.name)
+                    if (id == 0 || rasterSize(resources, id) == null) return null
+                    { resources.openRawResource(id) }
+                }
+            }
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            open().use { BitmapFactory.decodeStream(it, null, bounds) }
+            val largest = maxOf(bounds.outWidth, bounds.outHeight)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sample = 1
+            while (largest / (sample * 2) >= maxSide) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val decoded = open().use { BitmapFactory.decodeStream(it, null, options) } ?: return null
+            val scale = maxSide.toFloat() / maxOf(decoded.width, decoded.height)
+            if (scale >= 1f) decoded else Bitmap.createScaledBitmap(decoded, (decoded.width * scale).toInt().coerceAtLeast(1),
+                (decoded.height * scale).toInt().coerceAtLeast(1), true).also { decoded.recycle() }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Pixel size of a raster drawable resource; null for vectors and other XML drawables. */
+    private fun rasterSize(resources: Resources, id: Int): Pair<Int, Int>? {
+        val value = TypedValue()
+        resources.getValue(id, value, true)
+        val path = value.string?.toString()?.lowercase(Locale.ROOT).orEmpty()
+        if (path.endsWith(".9.png") || listOf(".png", ".webp", ".jpg", ".jpeg").none(path::endsWith)) return null
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+        resources.openRawResource(id).use { BitmapFactory.decodeStream(it, null, bounds) }
+        return if (bounds.outWidth > 0 && bounds.outHeight > 0) bounds.outWidth to bounds.outHeight else null
+    }
+
     private fun drawableId(resources: Resources, packageName: String, name: String): Int {
         val drawable = resources.getIdentifier(name, "drawable", packageName)
         return if (drawable != 0) drawable else resources.getIdentifier(name, "mipmap", packageName)
@@ -189,7 +273,7 @@ class IconPackRepository(context: Context) {
         resources: Resources,
         packageName: String,
         name: String,
-        warnings: MutableList<String>,
+        warnings: MutableList<Notice>,
         readAll: Boolean,
         parseCompiled: (Resources, Int) -> T,
         parseText: (InputStream) -> T,
@@ -206,9 +290,9 @@ class IconPackRepository(context: Context) {
                 }
                 if (!readAll) break
             } catch (error: FileNotFoundException) {
-                if (source != "assets") warnings += "$name.xml could not be read from $source (${error.javaClass.simpleName})."
+                if (source != "assets") warnings += Notice(Notice.Kind.PACK_XML_UNREADABLE, listOf(name, source, error.javaClass.simpleName))
             } catch (error: Exception) {
-                warnings += "$name.xml could not be read from $source (${error.javaClass.simpleName})."
+                warnings += Notice(Notice.Kind.PACK_XML_UNREADABLE, listOf(name, source, error.javaClass.simpleName))
             }
         }
         return parsed
