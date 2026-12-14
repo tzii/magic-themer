@@ -75,6 +75,22 @@ internal object ThemeMetadata {
         return edited.toString().toByteArray(StandardCharsets.UTF_8)
     }
 
+    /**
+     * Increments the 3rd integer component of a `<version>` string so HONOR Themes'
+     * `ResInitHelper.prepareInfoVersion()` refreshes `.cache` on re-export instead of
+     * serving stale cached icons/previews (e.g. `"12"` → `"12.0.1"`, `"12.0.1"` → `"12.0.2"`).
+     */
+    fun bumpVersion(current: String?, defaultBase: String = "12.0.1"): String {
+        val raw = current?.trim().orEmpty()
+        if (raw.isEmpty()) return defaultBase
+        val parts = raw.split('.').mapNotNull { it.toIntOrNull() }
+        if (parts.isEmpty() || parts.size != raw.split('.').size) return defaultBase
+        val major = parts[0].coerceAtLeast(1)
+        val minor = parts.getOrElse(1) { 0 }.coerceAtLeast(0)
+        val patch = parts.getOrElse(2) { 0 }.coerceAtLeast(0) + 1
+        return "$major.$minor.$patch"
+    }
+
     private fun escape(value: String): String = buildString {
         value.forEach { append(when (it) { '&' -> "&amp;"; '<' -> "&lt;"; '>' -> "&gt;"; '\r' -> "&#13;"; else -> it.toString() }) }
     }

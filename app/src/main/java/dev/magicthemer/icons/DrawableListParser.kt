@@ -1,8 +1,9 @@
 package dev.magicthemer.icons
 
+import dev.magicthemer.Notice
 import java.io.InputStream
 
-internal data class ParsedDrawableList(val drawables: List<String>, val warnings: List<String>)
+internal data class ParsedDrawableList(val drawables: List<String>, val warnings: List<Notice>)
 
 /** drawable.xml lists alternatives and artwork that may have no appfilter mapping. */
 internal object DrawableListParser {
@@ -38,7 +39,7 @@ internal object DrawableListParser {
 
         fun build(): ParsedDrawableList {
             require(!firstElement) { "Empty drawable.xml." }
-            val warnings = if (skipped > 0) listOf("$skipped invalid drawable.xml icon names were skipped.") else emptyList()
+            val warnings = if (skipped > 0) listOf(Notice(Notice.Kind.PACK_SKIPPED_DRAWABLES, listOf(skipped))) else emptyList()
             return ParsedDrawableList(drawables.toList(), warnings)
         }
     }

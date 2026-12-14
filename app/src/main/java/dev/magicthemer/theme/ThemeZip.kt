@@ -18,9 +18,9 @@ internal object ThemeZip {
     data class Bytes(val bytes: ByteArray) : Content
     data class FileContent(val file: File) : Content
 
-    private const val MAX_INPUT = 256L * 1024 * 1024
+    private const val MAX_INPUT = 280L * 1024 * 1024
     private const val MAX_OUTPUT = 512L * 1024 * 1024
-    private const val MAX_MEMBER = 128L * 1024 * 1024
+    private const val MAX_MEMBER = 256L * 1024 * 1024
     private const val MAX_CENTRAL = 16L * 1024 * 1024
     private const val MAX_ENTRIES = 20_000
     private const val LOCAL = 0x04034b50L
@@ -118,7 +118,7 @@ internal object ThemeZip {
 
     private fun readArchive(input: RandomAccessFile): Archive {
         val length = input.length()
-        require(length in 22..MAX_INPUT) { "ZIP is missing or exceeds 256 MiB." }
+        require(length in 22..MAX_INPUT) { "ZIP is missing or exceeds ${MAX_INPUT / (1024 * 1024)} MiB." }
         val tailSize = minOf(length, 65_557).toInt()
         val tail = read(input, length - tailSize, tailSize)
         val endIndex = (tail.size - 22 downTo 0).firstOrNull {
@@ -248,7 +248,7 @@ internal object ThemeZip {
 
     private fun stage(content: Content, method: Int, level: Int, directory: File?, staged: MutableList<File>): Payload {
         val expected = when (content) { is Bytes -> content.bytes.size.toLong(); is FileContent -> content.file.length().also { require(content.file.isFile) { "ZIP input file is unavailable." } } }
-        require(expected in 0..MAX_MEMBER) { "ZIP member exceeds 128 MiB." }
+        require(expected in 0..MAX_MEMBER) { "ZIP member exceeds ${MAX_MEMBER / (1024 * 1024)} MiB." }
         val crc = CRC32(); var size = 0L
         fun copyTo(sink: OutputStream) {
             val input = when (content) { is Bytes -> ByteArrayInputStream(content.bytes); is FileContent -> content.file.inputStream() }
@@ -256,7 +256,7 @@ internal object ThemeZip {
                 val buffer = ByteArray(32 * 1024)
                 while (true) {
                     val count = it.read(buffer); if (count < 0) break
-                    size += count; require(size <= MAX_MEMBER) { "ZIP input grew beyond 128 MiB." }
+                    size += count; require(size <= MAX_MEMBER) { "ZIP input grew beyond ${MAX_MEMBER / (1024 * 1024)} MiB." }
                     crc.update(buffer, 0, count); sink.write(buffer, 0, count)
                 }
             }

@@ -1,12 +1,13 @@
 package dev.magicthemer.icons
 
+import dev.magicthemer.Notice
 import java.io.InputStream
 import java.time.LocalDate
 
 /** The non-Android core is shared by compiled XML resources and text appfilters. */
 internal data class ParsedAppFilter(
     val mappings: List<IconMapping>,
-    val warnings: List<String>,
+    val warnings: List<Notice>,
     val fallbackStyle: PackFallbackStyle = PackFallbackStyle(),
     val calendarMappings: List<CalendarMapping> = emptyList(),
 )
@@ -30,7 +31,7 @@ internal object AppFilterParser {
         private val masks = linkedSetOf<String>()
         private val upons = linkedSetOf<String>()
         private var scale = 1f
-        private val notices = linkedSetOf<String>()
+        private val notices = linkedSetOf<Notice>()
         private var skipped = 0
         private var invalidComponents = 0
         private var invalidDrawables = 0
@@ -55,32 +56,32 @@ internal object AppFilterParser {
                         invalidDrawables++
                     } else if (rawComponent == ":CALENDAR") {
                         calendarEntries += CalendarMapping(":CALENDAR", "", "", prefix)
-                        notices += "Calendar icons can export a live HONOR background, plus a static snapshot for day $dayOfMonth."
+                        notices += Notice(Notice.Kind.PACK_CALENDAR_SNAPSHOT, listOf(dayOfMonth))
                     } else {
                         val added = addMapping(rawComponent, prefix + dayOfMonth, true)
                         if (added != null) {
                             calendarEntries += CalendarMapping(added.component, added.packageName, added.activityName, prefix)
-                            notices += "Calendar icons can export a live HONOR background, plus a static snapshot for day $dayOfMonth."
+                            notices += Notice(Notice.Kind.PACK_CALENDAR_SNAPSHOT, listOf(dayOfMonth))
                         }
                     }
                 }
                 "iconback" -> {
                     collectImages(attributes, backgrounds)
-                    notices += "This pack defines fallback backgrounds, masks or scaling for unmapped apps."
+                    notices += Notice(Notice.Kind.PACK_FALLBACK_STYLE)
                 }
                 "iconmask" -> {
                     collectImages(attributes, masks)
-                    notices += "This pack defines fallback backgrounds, masks or scaling for unmapped apps."
+                    notices += Notice(Notice.Kind.PACK_FALLBACK_STYLE)
                 }
                 "iconupon" -> {
                     collectImages(attributes, upons)
-                    notices += "This pack defines fallback backgrounds, masks or scaling for unmapped apps."
+                    notices += Notice(Notice.Kind.PACK_FALLBACK_STYLE)
                 }
                 "scale" -> {
                     attributes["factor"]?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() && it in 0.1f..2.0f }?.let { scale = it }
-                    notices += "This pack defines fallback backgrounds, masks or scaling for unmapped apps."
+                    notices += Notice(Notice.Kind.PACK_FALLBACK_STYLE)
                 }
-                "dynamic-clock" -> notices += "Dynamic clocks are exported as a static drawable; the hands do not update."
+                "dynamic-clock" -> notices += Notice(Notice.Kind.PACK_DYNAMIC_CLOCK)
             }
         }
 
@@ -111,7 +112,7 @@ internal object AppFilterParser {
 
         fun build(): ParsedAppFilter {
             require(!firstElement) { "Empty appfilter.xml." }
-            if (skipped > 0) notices += "$skipped invalid or unsupported icon mappings were skipped ($invalidComponents component identifiers, $invalidDrawables drawable names)."
+            if (skipped > 0) notices += Notice(Notice.Kind.PACK_SKIPPED_MAPPINGS, listOf(skipped, invalidComponents, invalidDrawables))
             // A calendar entry takes precedence over its ordinary static item,
             // independently of their order in the document. Retain every other
             // mapping, including mappings for applications not installed here.

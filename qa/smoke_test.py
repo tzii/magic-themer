@@ -34,7 +34,7 @@ def main():
         ui.await_text("Magic Themer")
         editor_checks(ui, out, fixture, original_hash, report)
         return
-    for name in ("QA Whole Pack.hnt", "QA Installed.hnt", "QA Edited-edited.hnt", "QA Merged-edited.hnt"):
+    for name in ("QA Whole Pack.hnt", "QA Installed.hnt", "QA Edited.hnt", "QA Merged.hnt"):
         ui.adb("shell", "rm", "-f", "'/sdcard/Download/" + name + "'")
     ui.adb("push", str(fixture), "/sdcard/Download/QA Base.hnt")
     ui.adb("install", "-r", str(ROOT / "app/build/outputs/apk/debug/app-debug.apk"))
@@ -103,7 +103,7 @@ def main():
 
 def editor_checks(ui, out, fixture, original_hash, report):
     original_hash = ui.adb("shell", "sha256sum", "'/sdcard/Download/QA Base.hnt'").split()[0]
-    for name in ("QA Edited-edited.hnt", "QA Merged-edited.hnt"):
+    for name in ("QA Edited.hnt", "QA Merged.hnt"):
         ui.adb("shell", "rm", "-f", "'/sdcard/Download/" + name + "'")
     ui.tap(ui.find("Theme"))
     if ui.await_text("Whole icon pack").get("checked") != "true":
@@ -123,7 +123,7 @@ def editor_checks(ui, out, fixture, original_hash, report):
     ui.tap(ui.find("Save theme copy"))
     ui.save_document()
     dismiss_saved(ui)
-    edited = pull(ui, out, "QA Edited-edited.hnt")
+    edited = pull(ui, out, "QA Edited.hnt")
     report["edited"] = check_edit(fixture, edited, "QA Edited", ["com.android.settings", "org.example.uninstalled"])
     print("PASS: edited theme copy preserves opaque modules and unknown metadata", flush=True)
 
@@ -134,7 +134,7 @@ def editor_checks(ui, out, fixture, original_hash, report):
     ui.tap(ui.find("Save theme copy"))
     ui.save_document()
     dismiss_saved(ui)
-    merged = pull(ui, out, "QA Merged-edited.hnt")
+    merged = pull(ui, out, "QA Merged.hnt")
     report["merged"] = check_edit(fixture, merged, "QA Merged",
         ["com.android.settings", "org.example.uninstalled", "com.tzii.magicthemer", "dev.magicthemer.fixture", "com.example.future"])
     print("PASS: explicit whole-pack merge preserves unrelated existing icon", flush=True)

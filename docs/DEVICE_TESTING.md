@@ -47,6 +47,10 @@ After one small export works:
 2. Browse and search **Pack icons**. Select a drawable.xml alternative for an installed app and check the selected image in **Apps** before exporting.
 3. Apply that export in HONOR Themes and confirm the manually assigned icon changes. Extra gallery artwork should not appear as fictitious app icons.
 4. Rotate, fold/unfold, switch between light/dark mode and scroll the visual lists. Check readability, selection persistence and that recycled thumbnails never display another app's icon.
+5. Tap **Save theme** with **Whole icon pack** on and fold or unfold the phone while it renders. The export should carry on to the save picker without restarting. Then change an icon, tap **New theme** and check that it asks before discarding the change.
+6. In **Settings → Saving**, tap **Choose folder**. Check that the picker opens at Internal storage › HONOR › Themes and that **Use this folder** works there. Save twice with the same name: the second save should ask, and **Replace** should leave one file that HONOR Themes still lists.
+7. In **Theme → Wallpaper**, tap **Choose**. Record whether your pack's bundled wallpapers are listed, then pick one (or a photo) and export. Apply the **whole** theme in HONOR Themes and record whether the home and lock screen wallpapers change, and whether **Customize → Icons** alone leaves the wallpaper alone.
+8. Open **Saved themes**, tap the theme and **Edit again**. The pack, icon choices, name and wallpaper should come back.
 
 Missing drawable resources should be reported and skipped. A gallery entry without a package mapping is artwork available for assignment, not an automatically exported theme entry.
 
@@ -56,7 +60,7 @@ In **Apps**, check **Needs icon** and its count. An unmapped or missing-resource
 
 1. Keep the original `.hnt` file and current theme available for restoration. Use a local theme you already own.
 2. Tap **Open .hnt**. Record the theme's title, designer, description, static icon count and any import warnings. Selecting a pack should leave its existing icons unchanged until you assign an icon or explicitly apply the pack.
-3. Change **Theme name** to a distinct internal title and change a small number of app icons. Tap **Save theme copy** and save with a distinct filename. The `-edited` filename alone leaves the internal theme title unchanged. Verify that the original file remains unchanged.
+3. Change **Theme name** to a distinct internal title and change a small number of app icons. Tap **Save theme copy** and save with a distinct filename. The file is offered as `Title.hnt`; only when the internal title is unchanged is it offered as `Title-edited.hnt`, and that suffix alone leaves the internal theme title unchanged. Verify that the original file remains unchanged.
 4. Import the copy through the same HONOR Themes route and inspect its listing and selected app icons.
 5. If the original contains wallpaper, font, system or lock-screen modules, check that their behavior matches the original. Their raw records and imported preview images are preserved by the editor, but acceptance of the edited archive remains a device question.
 6. After the small edit succeeds, test **Apply whole pack to theme** with **Replace existing icon set** off. Original icons for uncovered apps should remain. Test replacement with that switch on separately, and record which original static icons are removed.

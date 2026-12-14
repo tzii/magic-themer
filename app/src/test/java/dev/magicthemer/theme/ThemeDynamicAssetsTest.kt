@@ -141,12 +141,51 @@ class ThemeDynamicAssetsTest {
         val nanScaled = ThemeDynamicAssets.invertAlphaToBlackMask(keepAll, size, size, Float.NaN)
         assertEquals(255, nanScaled[0] ushr 24)
 
-        // With 4 samples and a 2-vs-2 split, strict majority (>2) triggers median fallback.
+        // With 4 samples and a 2-vs-2 split, strict majority (>2) triggers fallback cleanly.
         val s1 = IntArray(size * size) { 0xff202020.toInt() }
         val s2 = IntArray(size * size) { 0xff202020.toInt() }
         val s3 = IntArray(size * size) { 0xffe0e0e0.toInt() }
         val s4 = IntArray(size * size) { 0xffe0e0e0.toInt() }
         val (bg, _) = ThemeDynamicAssets.extractBackgroundAndDateColor(listOf(s1, s2, s3, s4), size, size)
         assertEquals(size * size, bg.size)
+    }
+
+    @Test fun boldOverlappingDigitsProduceZeroGhostingOnCalendarBackground() {
+        val size = 24
+        val bgColor = 0xffffffff.toInt()
+        val digitColor = 0xff3b4d6b.toInt()
+        // Simulate bold digits where 7 out of 10 samples (70%!) paint the center stroke (x=10..13, y=10..14),
+        // which broke simple per-pixel median and left a ghost digit in Enix.
+        val samples = (0 until 10).map { idx ->
+            IntArray(size * size) { i ->
+                val x = i % size
+                val y = i / size
+                val paintCenter = idx < 7 && x in 10..13 && y in 10..14
+                val paintRight = idx >= 7 && x in 15..17 && y in 10..14
+                if (paintCenter || paintRight) digitColor else bgColor
+            }
+        }
+        val (bg, dateHex) = ThemeDynamicAssets.extractBackgroundAndDateColor(samples, size, size)
+        assertEquals("#3b4d6b", dateHex)
+        for (i in bg.indices) {
+            assertEquals("Ghost digit pixel at index $i", bgColor, bg[i])
+        }
+    }
+
+    @Test fun blankDetectionMinimalBorderFilenameSanitizerAndVersionBump() {
+        val allTransparent = IntArray(16) { 0 }
+        assertTrue(ThemeDynamicAssets.isBlank(allTransparent))
+        val border = ThemeDynamicAssets.minimalInvisibleBorderPixels(16)
+        assertFalse(ThemeDynamicAssets.isBlank(border))
+        assertEquals(1, border[0] ushr 24)
+
+        assertEquals("Enix Whole 2 edited", ThemeDynamicAssets.sanitizeHonorFilenameStem("Enix Whole 2-edited"))
+        assertEquals("Verticons Icon pack 1", ThemeDynamicAssets.sanitizeHonorFilenameStem("Verticons Icon pack (1)"))
+        assertEquals("Magic Theme", ThemeDynamicAssets.sanitizeHonorFilenameStem("---!!!---"))
+
+        assertEquals("12.0.1", ThemeMetadata.bumpVersion("12"))
+        assertEquals("12.0.2", ThemeMetadata.bumpVersion("12.0.1"))
+        assertEquals("11.0.13", ThemeMetadata.bumpVersion("11.0.12"))
+        assertEquals("12.0.1", ThemeMetadata.bumpVersion(null))
     }
 }

@@ -152,7 +152,7 @@ def filename_field(ui):
 
 def save_as(ui, output, filename, screenshot=None):
     ui.await_text("Save", timeout=180)
-    ui.downloads()
+    ui.device_download()
     ui.edit(filename_field(ui), filename)
     ui.tap(ui.await_text("Save"))
     ui.await_text("Theme saved", timeout=180)
@@ -191,8 +191,7 @@ def edit_theme_name(ui, previous, value):
 
 
 def fresh_theme(ui, output):
-    ui.tap(ui.header_control("More options"))
-    ui.tap(ui.await_text("New theme"))
+    ui.new_theme()
     ui.await_enabled("Save theme", timeout=180)
     edit_theme_name(ui, "Magic Themer QA Pack", "QA V4 Fresh")
     whole = ui.reveal("Whole icon pack")

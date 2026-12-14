@@ -27,7 +27,7 @@ class DrawableListParserTest {
             <item drawable="valid_alternative"/>
             </resources>""")
         assertEquals(listOf("valid_alternative"), result.drawables)
-        assertEquals(listOf("3 invalid drawable.xml icon names were skipped."), result.warnings)
+        assertEquals(listOf("3 invalid drawable.xml icon names were skipped."), result.warnings.map { it.english })
     }
 
     @Test fun compiledResourceBuilderUsesSameValidation() {

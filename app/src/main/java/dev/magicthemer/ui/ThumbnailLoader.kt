@@ -68,7 +68,7 @@ class ThumbnailLoader(private val render: (String, Int) -> Bitmap?) {
         pending[request] = job
         try {
             job.future = executor.submit {
-                val bitmap = try { render(key, size) } catch (_: Exception) { null }
+                val bitmap = try { render(key, size) } catch (_: Exception) { null } catch (_: OutOfMemoryError) { null }
                 if (!closed) handler.post { complete(request, job.token, bitmap) }
             }
         } catch (_: RejectedExecutionException) {

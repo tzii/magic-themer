@@ -1,5 +1,7 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import java.io.File
 import java.io.OutputStream
 import java.nio.charset.StandardCharsets
@@ -9,23 +11,23 @@ import java.nio.charset.StandardCharsets
  * verified in the Themes app; exporting an archive does not apply it.
  *
  * Both extensions use the HwTheme 12 description observed in a theme that
- * the user's MagicOS 10 EU Themes app accepts. The archive's `icons`
- * entry is itself an extensionless ZIP with flat package-name PNG entries,
- * optional fallback styling (`icon_mask.png`, `icon_border.png`,
- * `icon_background_*.png`), and optional live calendar assets
- * (`dynamic_icons/com.android.calendar/calendar_background.png`).
+ * HONOR's Themes app accepts. The archive's `icons` entry is itself an
+ * extensionless ZIP with flat package-name PNG entries, optional fallback
+ * styling (`icon_mask.png`, `icon_border.png`, `icon_background_*.png`), and
+ * optional live calendar assets — preferring 31 per-day sprites
+ * (`dynamic_icons/com.android.calendar/calendar1.png`..`calendar31.png`), with
+ * legacy `ic_calendar_background.png`/`calendar_background.png` + a minimal
+ * `com.hihonor.android.launcher` color module as fallback for incomplete packs.
  *
- * New app exports use the wallpaper-free A layout verified on the target phone:
+ * New app exports use the wallpaper-free layout verified on the target phone:
  * previews and an empty unlock declaration with folder records, followed by
- * description.xml and icons, all with real timestamps. When a live calendar is
- * included, a minimal `com.hihonor.android.launcher` module supplies the date
- * text colors (`calendar_dynamic` / `calendar_dynamic_date`).
+ * description.xml and icons, all with real timestamps.
  */
 object ThemeArchive {
-    const val SCHEMA_VERSION = "12"
+    const val SCHEMA_VERSION = "12.0.1"
     const val MAX_ICON_COUNT = 20_000
     const val MAX_ICON_BYTES = 256 * 1024
-    const val MAX_TOTAL_ICON_BYTES = 120L * 1024 * 1024
+    const val MAX_TOTAL_ICON_BYTES = 220L * 1024 * 1024
     const val MAX_PREVIEW_BYTES = 4 * 1024 * 1024
 
     private val packagePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")
@@ -47,6 +49,7 @@ object ThemeArchive {
         modifiedMillis: Long? = System.currentTimeMillis(),
         fallbackStyle: ThemeFallbackStyle? = null,
         dynamicCalendar: ThemeDynamicCalendar? = null,
+        version: String = SCHEMA_VERSION,
     ) {
         require(extension == "hnt" || extension == "hwt") { "Choose the hnt or hwt theme format." }
         require(title.isNotBlank() && title.length <= 64) { "Theme title must contain 1–64 characters." }
@@ -64,7 +67,7 @@ object ThemeArchive {
             require(bytes.size in pngSignature.size..MAX_ICON_BYTES) { "Icon exceeds the supported PNG size." }
             require(pngSignature.indices.all { bytes[it] == pngSignature[it] }) { "Icon is not a PNG." }
             totalBytes += bytes.size
-            require(totalBytes <= MAX_TOTAL_ICON_BYTES) { "Icon data exceeds 120 MiB." }
+            require(totalBytes <= MAX_TOTAL_ICON_BYTES) { "Icon data exceeds ${MAX_TOTAL_ICON_BYTES / (1024 * 1024)} MiB." }
         }
         icons.forEach { icon ->
             require(icon.packageName.length <= 255 && packagePattern.matches(icon.packageName)) {
@@ -75,7 +78,7 @@ object ThemeArchive {
         }
         val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
         val extraInnerCount = (activeFallback?.let { (if (it.maskPng != null) 1 else 0) + (if (it.borderPng != null) 1 else 0) + it.backgroundPngs.size } ?: 0) +
-            (if (dynamicCalendar != null) 3 else 0)
+            (dynamicCalendar?.innerEntryCount ?: 0)
         require(icons.size + extraInnerCount <= MAX_ICON_COUNT) { "Total icon module entries exceed $MAX_ICON_COUNT." }
         activeFallback?.let { style ->
             require(style.backgroundPngs.size <= ThemeDynamicAssets.MAX_BACKGROUNDS) { "Too many fallback background icons." }
@@ -84,8 +87,15 @@ object ThemeArchive {
             style.backgroundPngs.forEach(::checkPng)
         }
         dynamicCalendar?.let { calendar ->
-            checkPng(calendar.backgroundPng)
-            require(ThemeDynamicAssets.isValidHexColor(calendar.dateColorHex)) { "Invalid dynamic calendar date color." }
+            if (calendar.usesDaySprites) {
+                require(calendar.dayPngs.keys.all { it in 1..31 }) { "Calendar day sprites must be numbered 1..31." }
+                calendar.dayPngs.toSortedMap().values.forEach(::checkPng)
+            } else {
+                val bg = requireNotNull(calendar.backgroundPng) { "Dynamic calendar requires day sprites or a background PNG." }
+                val color = requireNotNull(calendar.dateColorHex) { "Dynamic calendar background requires a date color." }
+                checkPng(bg)
+                require(ThemeDynamicAssets.isValidHexColor(color)) { "Invalid dynamic calendar date color." }
+            }
         }
         listOfNotNull(preview, iconsPreview, wallpaper).forEach {
             require(it.size in 3..MAX_PREVIEW_BYTES) { "Preview exceeds the supported JPEG size." }
@@ -94,13 +104,14 @@ object ThemeArchive {
             }
         }
 
+        val resolvedVersion = version.trim().takeIf { it.isNotEmpty() && it.length <= 32 && isXmlText(it) } ?: SCHEMA_VERSION
         val description = """<?xml version="1.0" encoding="UTF-8"?>
 <HwTheme>
     <title>${xmlEscape(title)}</title>
     <title-cn>${xmlEscape(title)}</title-cn>
     <author>${xmlEscape(designer)}</author>
     <designer>${xmlEscape(designer)}</designer>
-    <version>$SCHEMA_VERSION</version>
+    <version>${xmlEscape(resolvedVersion)}</version>
     <font>Default</font>
     <font-cn>Default</font-cn>
 ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orEmpty()}</HwTheme>
@@ -109,7 +120,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
         // Keep the complete inner archive on disk instead of retaining a second
         // copy of a whole pack's rendered PNG data in memory.
         val nestedIcons = File.createTempFile("theme-export-icons-", ".zip", tempDirectory)
-        val nestedLauncher = if (dynamicCalendar != null) File.createTempFile("theme-export-launcher-", ".zip", tempDirectory) else null
+        val nestedLauncher = if (dynamicCalendar?.needsLauncherModule == true) File.createTempFile("theme-export-launcher-", ".zip", tempDirectory) else null
         try {
             val folder = ThemeZip.Bytes(ByteArray(0))
             val innerMembers = linkedMapOf<String, ThemeZip.Content>()
@@ -124,17 +135,26 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
                 }
             }
             dynamicCalendar?.let { calendar ->
-                // MagicOS 10 / EMUI themes read live calendar backgrounds from com.android.calendar
-                // (verified against accepted MagicOS 10 theme archives).
                 innerMembers["dynamic_icons/"] = folder
                 innerMembers["dynamic_icons/com.android.calendar/"] = folder
-                innerMembers["dynamic_icons/com.android.calendar/calendar_background.png"] = ThemeZip.Bytes(calendar.backgroundPng)
+                if (calendar.usesDaySprites) {
+                    // Omitting ic_calendar_background/calendar_background lets HONOR's
+                    // CalenderDynamicUpdater fall through to DynamicIconDrawer.createBitmap,
+                    // which renders the pack's exact calendar<1..31>.png artwork for today.
+                    calendar.dayPngs.toSortedMap().forEach { (day, png) ->
+                        innerMembers["dynamic_icons/com.android.calendar/calendar$day.png"] = ThemeZip.Bytes(png)
+                    }
+                } else {
+                    val bg = checkNotNull(calendar.backgroundPng)
+                    innerMembers["dynamic_icons/com.android.calendar/ic_calendar_background.png"] = ThemeZip.Bytes(bg)
+                    innerMembers["dynamic_icons/com.android.calendar/calendar_background.png"] = ThemeZip.Bytes(bg)
+                }
             }
             nestedIcons.outputStream().use { stream ->
                 ThemeZip.create(stream, innerMembers, tempDirectory, modifiedMillis)
             }
             nestedLauncher?.let { launcherFile ->
-                val themeXml = ThemeDynamicAssets.launcherThemeXml(dynamicCalendar!!.dateColorHex)
+                val themeXml = ThemeDynamicAssets.launcherThemeXml(checkNotNull(dynamicCalendar!!.dateColorHex))
                 val launcherMembers = linkedMapOf<String, ThemeZip.Content>(
                     "theme.xml" to ThemeZip.Bytes(themeXml),
                     "night/" to folder,
@@ -189,6 +209,20 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
         private var finished = false
         private var closed = false
 
+        /**
+         * True when another icon of [pngBytes] fits within HONOR's 20,000-entry and size budget,
+         * reserving worst-case headroom for fallback assets (16 backgrounds + mask + border)
+         * and dynamic calendar assets (31 day sprites + 2 directories).
+         */
+        fun canAccept(
+            pngBytes: Int,
+            reserveCount: Int = ThemeDynamicAssets.MAX_BACKGROUNDS + 35,
+            reserveBytes: Long = (ThemeDynamicAssets.MAX_BACKGROUNDS + 33).toLong() * MAX_ICON_BYTES,
+        ): Boolean =
+            !finished && !closed &&
+                count + 1 + reserveCount <= MAX_ICON_COUNT &&
+                totalBytes + pngBytes + reserveBytes <= MAX_TOTAL_ICON_BYTES
+
         fun addIcon(packageName: String, png: ByteArray) {
             require(!finished && !closed) { "Icon stream is already closed." }
             require(count < MAX_ICON_COUNT) { "Choose between 1 and $MAX_ICON_COUNT icons." }
@@ -206,7 +240,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             require(count in 1..MAX_ICON_COUNT) { "Choose between 1 and $MAX_ICON_COUNT icons." }
             val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
             val extraInnerCount = (activeFallback?.let { (if (it.maskPng != null) 1 else 0) + (if (it.borderPng != null) 1 else 0) + it.backgroundPngs.size } ?: 0) +
-                (if (dynamicCalendar != null) 3 else 0)
+                (dynamicCalendar?.innerEntryCount ?: 0)
             require(count + extraInnerCount <= MAX_ICON_COUNT) { "Total icon module entries exceed $MAX_ICON_COUNT." }
             val folder = ThemeZip.Bytes(ByteArray(0))
             activeFallback?.let { style ->
@@ -219,11 +253,24 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
                 }
             }
             dynamicCalendar?.let { calendar ->
-                checkPng(calendar.backgroundPng)
-                require(ThemeDynamicAssets.isValidHexColor(calendar.dateColorHex)) { "Invalid dynamic calendar date color." }
-                zip.put("dynamic_icons/", folder)
-                zip.put("dynamic_icons/com.android.calendar/", folder)
-                zip.put("dynamic_icons/com.android.calendar/calendar_background.png", ThemeZip.Bytes(calendar.backgroundPng))
+                if (calendar.usesDaySprites) {
+                    require(calendar.dayPngs.keys.all { it in 1..31 }) { "Calendar day sprites must be numbered 1..31." }
+                    zip.put("dynamic_icons/", folder)
+                    zip.put("dynamic_icons/com.android.calendar/", folder)
+                    calendar.dayPngs.toSortedMap().forEach { (day, png) ->
+                        checkPng(png)
+                        zip.put("dynamic_icons/com.android.calendar/calendar$day.png", ThemeZip.Bytes(png))
+                    }
+                } else {
+                    val bg = requireNotNull(calendar.backgroundPng) { "Dynamic calendar requires day sprites or a background PNG." }
+                    val color = requireNotNull(calendar.dateColorHex) { "Dynamic calendar background requires a date color." }
+                    checkPng(bg)
+                    require(ThemeDynamicAssets.isValidHexColor(color)) { "Invalid dynamic calendar date color." }
+                    zip.put("dynamic_icons/", folder)
+                    zip.put("dynamic_icons/com.android.calendar/", folder)
+                    zip.put("dynamic_icons/com.android.calendar/ic_calendar_background.png", ThemeZip.Bytes(bg))
+                    zip.put("dynamic_icons/com.android.calendar/calendar_background.png", ThemeZip.Bytes(bg))
+                }
             }
             finished = true
             zip.close()
@@ -234,7 +281,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             require(bytes.size in pngSignature.size..MAX_ICON_BYTES) { "Icon exceeds the supported PNG size." }
             require(pngSignature.indices.all { bytes[it] == pngSignature[it] }) { "Icon is not a PNG." }
             totalBytes += bytes.size
-            require(totalBytes <= MAX_TOTAL_ICON_BYTES) { "Rendered icons exceed 120 MiB. Turn Whole icon pack off." }
+            if (totalBytes > MAX_TOTAL_ICON_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_ICONS_TOO_LARGE))
         }
 
         override fun close() {
@@ -262,6 +309,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
         modifiedMillis: Long? = System.currentTimeMillis(),
         fallbackStyle: ThemeFallbackStyle? = null,
         dynamicCalendar: ThemeDynamicCalendar? = null,
+        version: String = SCHEMA_VERSION,
     ) {
         require(extension == "hnt" || extension == "hwt") { "Choose the hnt or hwt theme format." }
         require(title.isNotBlank() && title.length <= 64) { "Theme title must contain 1–64 characters." }
@@ -275,24 +323,25 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             require(it[0] == 0xff.toByte() && it[1] == 0xd8.toByte() && it[2] == 0xff.toByte()) { "Preview is not a JPEG." }
         }
 
+        val resolvedVersion = version.trim().takeIf { it.isNotEmpty() && it.length <= 32 && isXmlText(it) } ?: SCHEMA_VERSION
         val description = """<?xml version="1.0" encoding="UTF-8"?>
 <HwTheme>
     <title>${xmlEscape(title)}</title>
     <title-cn>${xmlEscape(title)}</title-cn>
     <author>${xmlEscape(designer)}</author>
     <designer>${xmlEscape(designer)}</designer>
-    <version>$SCHEMA_VERSION</version>
+    <version>${xmlEscape(resolvedVersion)}</version>
     <font>Default</font>
     <font-cn>Default</font-cn>
 ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orEmpty()}</HwTheme>
 """.toByteArray(StandardCharsets.UTF_8)
 
         streamedIcons.finishWithExtras(fallbackStyle, dynamicCalendar)
-        val nestedLauncher = if (dynamicCalendar != null) File.createTempFile("theme-export-launcher-", ".zip", tempDirectory) else null
+        val nestedLauncher = if (dynamicCalendar?.needsLauncherModule == true) File.createTempFile("theme-export-launcher-", ".zip", tempDirectory) else null
         try {
             val folder = ThemeZip.Bytes(ByteArray(0))
             nestedLauncher?.let { launcherFile ->
-                val themeXml = ThemeDynamicAssets.launcherThemeXml(dynamicCalendar!!.dateColorHex)
+                val themeXml = ThemeDynamicAssets.launcherThemeXml(checkNotNull(dynamicCalendar!!.dateColorHex))
                 launcherFile.outputStream().use { stream ->
                     ThemeZip.create(stream, linkedMapOf(
                         "theme.xml" to ThemeZip.Bytes(themeXml),
@@ -336,12 +385,10 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
         unlockPreviewBytes: Int = 0,
         extraOuterBytes: Long = 0,
     ) {
-        require(innerBytes in 0..ThemeEditor.MAX_MEMBER_BYTES) { "Packed icons ZIP exceeds 128 MiB; select fewer icons." }
+        if (innerBytes !in 0..ThemeEditor.MAX_MEMBER_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_EXPORT_TOO_LARGE))
         require(rawIconBytes in 0..MAX_TOTAL_ICON_BYTES && descriptionBytes >= 0 && previewBytes >= 0 && iconsPreviewBytes >= 0 && unlockPreviewBytes >= 0 && extraOuterBytes >= 0) { "Invalid packed theme size." }
         val outerMemberBytes = descriptionBytes.toLong() + previewBytes + iconsPreviewBytes + unlockPreviewBytes + extraOuterBytes + 11
-        require(rawIconBytes + outerMemberBytes <= ThemeEditor.MAX_EXPANDED_BYTES - innerBytes) {
-            "Packed theme data exceeds the 512 MiB import limit; select fewer icons or use smaller previews."
-        }
+        if (rawIconBytes + outerMemberBytes > ThemeEditor.MAX_EXPANDED_BYTES - innerBytes) throw NoticeException(Notice(Notice.Kind.THEME_EXPORT_TOO_LARGE))
     }
 
     private fun xmlEscape(value: String): String = buildString {

@@ -19,6 +19,16 @@ class ThemeMappingSelectorTest {
         assertTrue(ApplicationTarget("com.example", "App", emptyList(), "com.example").honorThemeable)
         // DroidDeck's AnTuTu variant: only the manifest package was renamed after compilation.
         assertFalse(ApplicationTarget("com.antutu.benchmark.full", "DroidDeck", emptyList(), "com.droiddeck.launcher").honorThemeable)
+        // HwThemeManagerImpl.updateIconCache skips any package/activity containing "shortcut" or ".cts"
+        // except the framework's explicit allowlist.
+        assertFalse(ApplicationTarget("de.kaiserdragon.weathershortcut", "Weather", emptyList(), "de.kaiserdragon.weathershortcut").honorThemeable)
+        assertTrue(ApplicationTarget("de.kaiserdragon.weathershortcut", "Weather", emptyList()).isShortcutOrCtsExcluded)
+        assertFalse(ApplicationTarget("android.cts.verifier", "CTS", emptyList()).honorThemeable)
+        assertFalse(ApplicationTarget("com.example.app", "App", listOf("com.example.app.ShortcutActivity")).honorThemeable)
+        assertTrue(ApplicationTarget("com.ctsi.cloudmeeting.mobile", "CloudMeeting", listOf("com.ctsi.cloudmeeting.mobile.ui.SplashActivity")).honorThemeable)
+        assertFalse(ApplicationTarget("com.ctsi.cloudmeeting.mobile", "CloudMeeting", listOf("com.ctsi.cloudmeeting.mobile.ui.ShortcutActivity")).honorThemeable)
+        assertTrue(ApplicationTarget("com.google.android.apps.wearables.maestro.companion", "Pixel Buds", listOf("com.google.android.apps.wearables.maestro.companion.ui.ShortcutActivity")).honorThemeable)
+        assertTrue(ApplicationTarget("com.hihonor.vassistant.shortcut", "Assistant", emptyList()).honorThemeable)
     }
 
     @Test fun installedOnlyAndAllModesProduceDifferentCoverage() {

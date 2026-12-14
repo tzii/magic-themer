@@ -234,7 +234,7 @@ class ThemeArchiveTest {
                 count++
             }
         }
-        assertEquals(20_000, count)
+        assertEquals(ThemeArchive.MAX_ICON_COUNT, count)
     }
 
     @Test fun fallbackStyleAndLiveCalendarEmitExpectedHonorEntries() {
@@ -260,6 +260,7 @@ class ThemeArchiveTest {
         assertArrayEquals(borderPng, inner["icon_border.png"])
         assertArrayEquals(bg0, inner["icon_background_0.png"])
         assertArrayEquals(bg1, inner["icon_background_1.png"])
+        assertArrayEquals(calBg, inner["dynamic_icons/com.android.calendar/ic_calendar_background.png"])
         assertArrayEquals(calBg, inner["dynamic_icons/com.android.calendar/calendar_background.png"])
         val innerOrder = inner.keys.toList()
         assertTrue(innerOrder.indexOf("dynamic_icons/") < innerOrder.indexOf("dynamic_icons/com.android.calendar/calendar_background.png"))
@@ -302,6 +303,45 @@ class ThemeArchiveTest {
         }.toByteArray()
         assertArrayEquals(buffered, streamed)
         assertTrue(cache.listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun perDayCalendarSpritesEmitCalendar1Through31WithoutLauncherModule() {
+        val dayPngs = (1..31).associateWith { day -> png + byteArrayOf(day.toByte()) }
+        val calendar = ThemeDynamicCalendar(dayPngs = dayPngs)
+        assertFalse(calendar.needsLauncherModule)
+        val cache = folder.newFolder("cal-sprites")
+        val buffered = ByteArrayOutputStream().also { out ->
+            ThemeArchive.write(
+                out, "DailyCal", "Pack", listOf(ThemeIcon("com.example.app", png)), "hnt",
+                tempDirectory = cache, modifiedMillis = null,
+                dynamicCalendar = calendar,
+            )
+        }.toByteArray()
+        val streamed = ByteArrayOutputStream().also { out ->
+            ThemeArchive.StreamingIcons(cache, modifiedMillis = null).use { icons ->
+                icons.addIcon("com.example.app", png)
+                ThemeArchive.writeStreamed(
+                    out, "DailyCal", "Pack", icons, "hnt",
+                    tempDirectory = cache, modifiedMillis = null,
+                    dynamicCalendar = calendar,
+                )
+            }
+        }.toByteArray()
+        assertArrayEquals(buffered, streamed)
+        val outer = unzip(streamed)
+        assertFalse(outer.containsKey("com.hihonor.android.launcher"))
+        val inner = unzip(outer.getValue("icons"))
+        assertFalse(inner.containsKey("dynamic_icons/com.android.calendar/ic_calendar_background.png"))
+        assertFalse(inner.containsKey("dynamic_icons/com.android.calendar/calendar_background.png"))
+        for (day in 1..31) {
+            assertArrayEquals(dayPngs[day], inner["dynamic_icons/com.android.calendar/calendar$day.png"])
+        }
+        rejects {
+            ThemeArchive.write(
+                ByteArrayOutputStream(), "BadDay", "Pack", listOf(ThemeIcon("com.example.app", png)), "hnt",
+                dynamicCalendar = ThemeDynamicCalendar(dayPngs = mapOf(32 to png)),
+            )
+        }
     }
 
     private fun export(

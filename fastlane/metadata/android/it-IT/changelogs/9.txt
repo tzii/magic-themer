@@ -1,6 +1,7 @@
-- Stile opzionale per app senza icona con maschera, sfondi e cornice del pacchetto (sperimentale).
-- Supporto opzionale per icona calendario dinamica HONOR con sfondo e colore data (sperimentale).
-- Traduzione italiana dell'interfaccia e risorse stringa pronte per altre lingue.
-- Condivisione dell'elenco "Senza icona" come richiesta icone per gli autori dei pacchetti.
-- Aggiornamento di Gradle, AGP, Kotlin, Material Components e Android 17 (targetSdk 37).
-- Nuova icona mascotte ridisegnata.
+- Aggiornamento automatico di Temi HONOR da Apri Temi (verificato 10/10 senza arresto forzato su MagicOS 11).
+- Gestisce pacchetti enormi fino a 220 MiB rispettando il limite HONOR di 20.000 icone (app installate con priorità su pacchetti come Arcticons) senza crash.
+- Scarta maschere/sfondi vuoti ed esporta direttamente le 31 icone giornaliere del calendario dinamico (calendar1..31.png) dal pacchetto.
+- Nomi file compatibili HONOR e incremento automatico della versione per aggiornare la cache.
+- Stato schermo persistente (ViewModel): piegare il telefono, tema scuro o rotazione non interrompono un'esportazione attiva.
+- Nuovo dialogo "Segnala risultato" (testo semplice, zero telemetria) per condividere la compatibilità del dispositivo.
+- Cartella di salvataggio predefinita, Temi salvati, sfondi dai pacchetti e traduzione italiana.

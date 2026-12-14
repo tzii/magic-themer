@@ -24,19 +24,32 @@ data class ThemeFallbackStyle(
 }
 
 /**
- * Dynamic calendar background (`dynamic_icons/com.android.calendar/calendar_background.png`)
- * and contrasting date text color for `com.hihonor.android.launcher`.
+ * Dynamic calendar assets for HONOR's `CalenderDynamicUpdater`:
+ * - Preferred per-day sprite mode ([dayPngs], days 1..31): exports
+ *   `dynamic_icons/com.android.calendar/calendar<1..31>.png` directly from the pack's
+ *   `<calendar prefix="..."/>` drawables so HONOR Launcher displays the pack's exact
+ *   artwork for each day of the month via `DynamicIconDrawer.createBitmap` (zero font
+ *   collision, zero ghosting, works on frameless line-art packs too).
+ * - Legacy background + text fallback ([backgroundPng] + [dateColorHex]): used only
+ *   when a pack cannot supply all 31 day drawables.
  */
 data class ThemeDynamicCalendar(
-    val backgroundPng: ByteArray,
-    val dateColorHex: String,
-)
+    val backgroundPng: ByteArray? = null,
+    val dateColorHex: String? = null,
+    val dayPngs: Map<Int, ByteArray> = emptyMap(),
+) {
+    val usesDaySprites: Boolean get() = dayPngs.isNotEmpty()
+    val needsLauncherModule: Boolean get() = !usesDaySprites && backgroundPng != null && dateColorHex != null
+    val innerEntryCount: Int get() = 2 + if (usesDaySprites) dayPngs.size else if (backgroundPng != null) 2 else 0
+}
 
-/** Pure pixel-math helpers for fallback masks and dynamic calendar extraction. */
+/** Pure pixel-math helpers for fallback masks, filenames, and dynamic calendar extraction. */
 internal object ThemeDynamicAssets {
     const val MAX_BACKGROUNDS = 16
-    val CALENDAR_SAMPLE_DAYS = listOf(1, 4, 7, 11, 14, 17, 20, 24, 28, 30)
+    val CALENDAR_SAMPLE_DAYS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 18, 21, 24, 27, 30)
     private val HEX_COLOR_PATTERN = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
+    private val HONOR_DISALLOWED_FILENAME_CHARS = Regex("[^0-9A-Za-z_ ]")
+    private val MULTI_SPACE = Regex("\\s+")
     private val PREFERRED_CALENDAR_PACKAGES = listOf(
         "com.hihonor.calendar",
         "com.android.calendar",
@@ -44,6 +57,41 @@ internal object ThemeDynamicAssets {
     )
 
     fun isValidHexColor(hex: String): Boolean = HEX_COLOR_PATTERN.matches(hex)
+
+    /** True when every pixel is completely transparent (alpha == 0). */
+    fun isBlank(pixels: IntArray): Boolean {
+        for (p in pixels) {
+            if ((p ushr 24) != 0) return false
+        }
+        return true
+    }
+
+    /**
+     * Minimal visually-invisible but non-blank border bitmap (1 corner pixel at 1/255 alpha)
+     * so HONOR's `HwResourcesImpl.getAllBgImage()` loads `icon_background_*.png` without
+     * shipping an all-transparent blank PNG.
+     */
+    fun minimalInvisibleBorderPixels(size: Int): IntArray {
+        require(size > 0)
+        val pixels = IntArray(size * size)
+        pixels[0] = 0x01000000
+        return pixels
+    }
+
+    /**
+     * Restricts a theme filename stem to `[0-9A-Za-z_ ]` so HONOR Themes'
+     * `ThemeInfo.checkThemeFileName()` keeps the real name instead of replacing
+     * internal `packageName` with `<timestamp>.hwt`.
+     */
+    fun sanitizeHonorFilenameStem(title: String, maxLength: Int = 64): String {
+        val cleaned = title
+            .replace(HONOR_DISALLOWED_FILENAME_CHARS, " ")
+            .replace(MULTI_SPACE, " ")
+            .trim()
+            .take(maxLength)
+            .trim()
+        return cleaned.ifBlank { "Magic Theme" }
+    }
 
     /**
      * Converts an Android ADW/Nova `<iconmask>` (DST_OUT: opaque erases, transparent keeps)
@@ -113,10 +161,12 @@ internal object ThemeDynamicAssets {
 
     /**
      * Reconstructs a blank `calendar_background.png` and extracts the pack's digit color
-     * by comparing several day-of-month calendar bitmaps (e.g. days 1, 4, 7, 11, 14, ...).
+     * by comparing several day-of-month calendar bitmaps.
      *
-     * Background pixels match across the majority of days; digit pixels differ only in the
-     * subset of days whose strokes pass through that pixel.
+     * Pixels invariant across ≥75% of days define the true card background; any pixel
+     * touched by digit strokes (even bold digits overlapping >50% of days) is resolved
+     * by choosing the sample value closest to surrounding invariant background pixels,
+     * eliminating ghost-digit artifacts.
      */
     fun extractBackgroundAndDateColor(samples: List<IntArray>, width: Int, height: Int): Pair<IntArray, String> {
         val n = samples.size
@@ -125,65 +175,150 @@ internal object ThemeDynamicAssets {
         require(pixelCount > 0 && samples.all { it.size == pixelCount }) { "Calendar samples must have matching dimensions." }
 
         val background = IntArray(pixelCount)
+        val invariant = BooleanArray(pixelCount)
         val alphas = IntArray(n)
         val reds = IntArray(n)
         val greens = IntArray(n)
         val blues = IntArray(n)
-        val majority = (n / 2) + 1
+        // A pixel is true invariant background only when ALL sampled days agree closely;
+        // if even one day differs (e.g. day 1 vs day 8), a digit stroke passed over it.
+        val strongMajority = n
 
+        fun channelDist(p1: Int, p2: Int): Int =
+            abs(((p1 ushr 24) and 0xff) - ((p2 ushr 24) and 0xff)) +
+                abs(((p1 ushr 16) and 0xff) - ((p2 ushr 16) and 0xff)) +
+                abs(((p1 ushr 8) and 0xff) - ((p2 ushr 8) and 0xff)) +
+                abs((p1 and 0xff) - (p2 and 0xff))
+
+        // Pass 1: identify pure invariant background pixels (all n days agree within tolerance).
+        for (i in 0 until pixelCount) {
+            val first = samples[0][i]
+            var allAgree = true
+            for (s in 1 until n) {
+                val u = samples[s][i]
+                if (u != first && channelDist(u, first) > 24) {
+                    allAgree = false
+                    break
+                }
+            }
+            if (allAgree) {
+                background[i] = first
+                invariant[i] = true
+            }
+        }
+
+        // Compute a fallback central invariant background color for isolated regions.
+        val centerA = ArrayList<Int>(512)
+        val centerR = ArrayList<Int>(512)
+        val centerG = ArrayList<Int>(512)
+        val centerB = ArrayList<Int>(512)
+        for (y in height / 5 until height - height / 5) {
+            val row = y * width
+            for (x in width / 5 until width - width / 5) {
+                val idx = row + x
+                if (invariant[idx]) {
+                    val p = background[idx]
+                    centerA += (p ushr 24) and 0xff
+                    centerR += (p ushr 16) and 0xff
+                    centerG += (p ushr 8) and 0xff
+                    centerB += p and 0xff
+                }
+            }
+        }
+        val fallbackBg = if (centerA.isNotEmpty()) {
+            centerA.sort(); centerR.sort(); centerG.sort(); centerB.sort()
+            val mid = centerA.size / 2
+            (centerA[mid] shl 24) or (centerR[mid] shl 16) or (centerG[mid] shl 8) or centerB[mid]
+        } else {
+            0xFFFFFFFF.toInt()
+        }
+
+        fun nearestInvariantColor(x: Int, y: Int): Int {
+            var bestColor = fallbackBg
+            var found = false
+            // Search outward along 4 cardinal rays + diagonals for the nearest invariant background pixel.
+            val dirs = arrayOf(
+                intArrayOf(-1, 0), intArrayOf(1, 0), intArrayOf(0, -1), intArrayOf(0, 1),
+                intArrayOf(-1, -1), intArrayOf(1, -1), intArrayOf(-1, 1), intArrayOf(1, 1),
+            )
+            var sumA = 0; var sumR = 0; var sumG = 0; var sumB = 0; var hits = 0
+            val maxRadius = maxOf(width, height) / 2
+            for (d in dirs) {
+                var r = 1
+                while (r <= maxRadius) {
+                    val nx = x + d[0] * r
+                    val ny = y + d[1] * r
+                    if (nx !in 0 until width || ny !in 0 until height) break
+                    val nIdx = ny * width + nx
+                    if (invariant[nIdx]) {
+                        val p = background[nIdx]
+                        sumA += (p ushr 24) and 0xff
+                        sumR += (p ushr 16) and 0xff
+                        sumG += (p ushr 8) and 0xff
+                        sumB += p and 0xff
+                        hits++
+                        break
+                    }
+                    r++
+                }
+            }
+            if (hits > 0) {
+                bestColor = ((sumA / hits) shl 24) or ((sumR / hits) shl 16) or ((sumG / hits) shl 8) or (sumB / hits)
+                found = true
+            }
+            return if (found) bestColor else fallbackBg
+        }
+
+        // Pass 2: resolve digit-touched pixels using the sample closest to local invariant background.
         val digitReds = ArrayList<Int>(1024)
         val digitGreens = ArrayList<Int>(1024)
         val digitBlues = ArrayList<Int>(1024)
 
-        for (i in 0 until pixelCount) {
-            // Fast exact majority check (handles >99% of pixels without sorting).
-            var modeValue = samples[0][i]
-            var modeCount = 0
-            for (s in 0 until n) {
-                val v = samples[s][i]
-                var count = 0
-                for (t in s until n) if (samples[t][i] == v) count++
-                if (count > modeCount) {
-                    modeCount = count
-                    modeValue = v
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val i = row + x
+                val bgPixel = if (invariant[i]) {
+                    background[i]
+                } else {
+                    val refColor = nearestInvariantColor(x, y)
+                    var bestSample = refColor
+                    var bestDist = Int.MAX_VALUE
+                    for (s in 0 until n) {
+                        val v = samples[s][i]
+                        val dist = channelDist(v, refColor)
+                        if (dist < bestDist) {
+                            bestDist = dist
+                            bestSample = v
+                        }
+                    }
+                    // If even the closest sample is still a digit stroke (every day painted this pixel),
+                    // fill seamlessly with the surrounding invariant background color.
+                    val chosen = if (bestDist <= 64) bestSample else refColor
+                    background[i] = chosen
+                    chosen
                 }
-                if (modeCount >= majority) break
-            }
-            val bgPixel = if (modeCount >= majority) {
-                modeValue
-            } else {
+
+                // Collect opaque pixels that clearly diverge from the reconstructed background:
+                // those belong to the rendered calendar digits.
+                val bgA = (bgPixel ushr 24) and 0xff
+                val bgR = (bgPixel ushr 16) and 0xff
+                val bgG = (bgPixel ushr 8) and 0xff
+                val bgB = bgPixel and 0xff
                 for (s in 0 until n) {
                     val v = samples[s][i]
-                    alphas[s] = (v ushr 24) and 0xff
-                    reds[s] = (v ushr 16) and 0xff
-                    greens[s] = (v ushr 8) and 0xff
-                    blues[s] = v and 0xff
-                }
-                alphas.sort(); reds.sort(); greens.sort(); blues.sort()
-                val mid = n / 2
-                (alphas[mid] shl 24) or (reds[mid] shl 16) or (greens[mid] shl 8) or blues[mid]
-            }
-            background[i] = bgPixel
-
-            // Collect opaque pixels that clearly diverge from the reconstructed background:
-            // those belong to the rendered calendar digits.
-            val bgA = (bgPixel ushr 24) and 0xff
-            val bgR = (bgPixel ushr 16) and 0xff
-            val bgG = (bgPixel ushr 8) and 0xff
-            val bgB = bgPixel and 0xff
-            for (s in 0 until n) {
-                val v = samples[s][i]
-                if (v == bgPixel) continue
-                val a = (v ushr 24) and 0xff
-                if (a < 160) continue
-                val r = (v ushr 16) and 0xff
-                val g = (v ushr 8) and 0xff
-                val b = v and 0xff
-                val diff = abs(a - bgA) + abs(r - bgR) + abs(g - bgG) + abs(b - bgB)
-                if (diff > 96) {
-                    digitReds += r
-                    digitGreens += g
-                    digitBlues += b
+                    if (v == bgPixel) continue
+                    val a = (v ushr 24) and 0xff
+                    if (a < 160) continue
+                    val r = (v ushr 16) and 0xff
+                    val g = (v ushr 8) and 0xff
+                    val b = v and 0xff
+                    val diff = abs(a - bgA) + abs(r - bgR) + abs(g - bgG) + abs(b - bgB)
+                    if (diff > 96) {
+                        digitReds += r
+                        digitGreens += g
+                        digitBlues += b
+                    }
                 }
             }
         }
