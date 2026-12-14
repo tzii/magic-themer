@@ -13,12 +13,40 @@ data class ApplicationTarget(
     val categories: Set<AppCategory> = emptySet(),
 ) {
     /**
-     * HONOR's theme engine registers an icon under the installed package but
-     * resolves it under the icon's resource package. Builds renamed after
-     * compilation, such as DroidDeck's AnTuTu variant, never match, so no theme
-     * file can change their icon.
+     * HONOR's `HwThemeManagerImpl.updateIconCache()` skips two classes of apps:
+     * 1. Builds renamed after compilation whose `resources.arsc` package differs from
+     *    their installed package (e.g. DroidDeck's AnTuTu variant).
+     * 2. Any package or launcher activity whose lowercased name contains `"shortcut"`
+     *    or `".cts"` (hard-coded framework exclusion), except for the framework's
+     *    explicit allowlist (`vassistant`, Maestro's `ui.shortcutactivity`, and
+     *    `com.ctsi.cloudmeeting.mobile`).
+     *
+     * Uses `all` across launcher activities: an app is flagged only when every
+     * launcher entry point is excluded so apps with a normal primary entry stay themeable.
      */
-    val honorThemeable: Boolean get() = resourcePackage == null || resourcePackage == packageName
+    val isShortcutOrCtsExcluded: Boolean
+        get() {
+            val targets = if (activities.isNotEmpty()) activities else listOf(packageName)
+            return targets.all { name ->
+                val lower = name.lowercase()
+                !isFrameworkAllowlisted(lower) && ("shortcut" in lower || ".cts" in lower)
+            }
+        }
+
+    val honorThemeable: Boolean
+        get() = (resourcePackage == null || resourcePackage == packageName) && !isShortcutOrCtsExcluded
+
+    companion object {
+        // Mirrors HwThemeManagerImpl.updateIconCache(): substring check for "vassistant",
+        // exact lowercased equality for Pixel Buds and CloudMeeting.
+        private const val PIXEL_BUDS_ACTIVITY = "com.google.android.apps.wearables.maestro.companion.ui.shortcutactivity"
+        private const val CLOUD_MEETING_ACTIVITY = "com.ctsi.cloudmeeting.mobile.ui.splashactivity"
+
+        private fun isFrameworkAllowlisted(lowerName: String): Boolean =
+            "vassistant" in lowerName ||
+                lowerName == PIXEL_BUDS_ACTIVITY ||
+                lowerName == CLOUD_MEETING_ACTIVITY
+    }
 }
 
 /** HONOR's package-level icon filenames can represent one launcher icon per package. */

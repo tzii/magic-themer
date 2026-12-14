@@ -32,7 +32,7 @@ data class Notice(val kind: Kind, val args: List<Any> = emptyList()) {
     }
 
     val english: String get() = when (kind) {
-        Kind.PACK_CALENDAR_SNAPSHOT -> "Calendar icons can export a live HONOR background, plus a static snapshot for day ${args[0]}."
+        Kind.PACK_CALENDAR_SNAPSHOT -> "Calendar icons can export daily live HONOR calendar sprites (days 1–31), plus a static snapshot for day ${args[0]}."
         Kind.PACK_FALLBACK_STYLE -> "This pack defines fallback backgrounds, masks or scaling for unmapped apps."
         Kind.PACK_DYNAMIC_CLOCK -> "Dynamic clocks are exported as a static drawable; the hands do not update."
         Kind.PACK_SKIPPED_MAPPINGS -> "${args[0]} invalid or unsupported icon mappings were skipped (${args[1]} component identifiers, ${args[2]} drawable names)."
@@ -46,11 +46,11 @@ data class Notice(val kind: Kind, val args: List<Any> = emptyList()) {
         Kind.PACK_NO_METADATA -> "No readable icon metadata was found in ${args[0]}. ${args.getOrNull(1) ?: ""}".trim()
         Kind.THEME_NOT_A_THEME -> "This file is not a theme: it has no description.xml."
         Kind.THEME_NO_ICONS_MODULE -> "Theme has no extensionless icons ZIP module."
-        Kind.THEME_FILE_TOO_LARGE -> "Theme file is missing or exceeds 256 MiB."
+        Kind.THEME_FILE_TOO_LARGE -> "Theme file is missing or exceeds 280 MiB."
         Kind.THEME_CANNOT_OPEN -> "Cannot open this theme: ${args[0]}"
         Kind.THEME_SOURCE_CHANGED -> "Source theme changed; import it again."
         Kind.THEME_EXPORT_TOO_LARGE -> "Packed theme data exceeds the 512 MiB import limit; select fewer icons or use smaller previews."
-        Kind.THEME_ICONS_TOO_LARGE -> "Rendered icons exceed 120 MiB. Turn Whole icon pack off."
+        Kind.THEME_ICONS_TOO_LARGE -> "Rendered icons exceed 220 MiB. Turn Whole icon pack off."
     }
 
     override fun toString(): String = english

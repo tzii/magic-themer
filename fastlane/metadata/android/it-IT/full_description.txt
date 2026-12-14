@@ -14,4 +14,4 @@ Funzionalità:
 • Interfaccia Material 3 chiara e scura adattiva per telefoni, pieghevoli e tablet.
 
 Compatibilità:
-Testata su HONOR Magic V5 (MagicOS 10 EU). Software libero con licenza GNU GPL v3.0, non affiliato a HONOR.
+Verificata su HONOR Magic V5 (MagicOS 11 EEA / Android 17 e MagicOS 10 EU). Altri dispositivi HONOR e Huawei possono funzionare; le segnalazioni sono benvenute tramite "Segnala risultato" o su GitHub. Software libero con licenza GNU GPL v3.0, non affiliato a HONOR.

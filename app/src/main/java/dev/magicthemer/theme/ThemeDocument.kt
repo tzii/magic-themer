@@ -18,6 +18,8 @@ data class ThemeDocument internal constructor(
     val iconsPreview: ByteArray? = null,
     /** True when the theme carries `wallpaper/home_wallpaper_0.jpg`. */
     val hasWallpaper: Boolean = false,
+    /** Total ZIP entries inside the inner `icons` archive (including adaptive dirs & extras). */
+    val innerEntryCount: Int = iconEntries.size,
     internal val iconsFile: File,
     internal val packageEntries: Map<String, List<String>>,
     internal val sourceDigest: ByteArray,

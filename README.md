@@ -7,9 +7,11 @@
 **Turn the Android icon packs you already have into HONOR / MagicOS icon themes.**  
 Free, offline, and open source — no ads, accounts, analytics, or network access.
 
-[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.7.1)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**GNU GPL v3.0**](LICENSE)
+[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.8.0)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**F-Droid / Reproducible Build**](docs/FDROID.md) · [**GNU GPL v3.0**](LICENSE)
 
 [![CI](https://github.com/tzii/magic-themer/actions/workflows/ci.yml/badge.svg)](https://github.com/tzii/magic-themer/actions/workflows/ci.yml)
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.tzii.magicthemer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftzii%2Fmagic-themer%22%2C%22author%22%3A%22tzii%22%2C%22name%22%3A%22Magic%20Themer%22%7D"><img src="docs/images/badges/obtainium.png" alt="Get it on Obtainium" height="48"></a>
 
 </div>
 
@@ -33,24 +35,37 @@ HONOR Themes doesn't support third-party icon packs. **Magic Themer** reads an i
 | :---: | :---: | :---: | :---: |
 | <img src="docs/images/original-on.webp" width="190" alt="Apps tab with Original icons switched on and 15,476 Arcticons icons loaded"> | <img src="docs/images/pack-picker.webp" width="190" alt="Choose icon pack sheet listing installed packs on the phone"> | <img src="docs/images/saved.webp" width="190" alt="Theme saved dialog showing verified bytes, SHA-256 checksum, App info and Open Themes buttons"> | <img src="docs/images/foldable-dark.webp" width="250" alt="Pack icons tab on an unfolded foldable in dark mode showing six columns"> |
 
+## Verified on real hardware & 30 real icon packs
+
+Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) rather than emulator mocks:
+
+| Check | Measured result | Harness |
+| --- | --- | --- |
+| **No-force-stop listing (MagicOS 11)** | **10 / 10** consecutive brand-new `.hnt` themes indexed in `2.52s–6.67s` while HONOR Themes stayed on warm PID `4280` | [`qa/discovery_test.py`](qa/discovery_test.py) |
+| **30-pack real corpus (6 paid + 24 FOSS)** | **30 / 30** packs, **0 crashes**, **185,377 / 185,377** exported PNGs verified `192×192` and non-blank (including all 5 Arcticons variants cleanly capped at 19,949 icons + 31 daily calendar sprites under HONOR's verified 20,000-entry limit, and Cuscon at 6,951 apps + 31 daily sprites) | [`qa/corpus_benchmark.py`](qa/corpus_benchmark.py) |
+| **Dual-display coverage, post-reboot (Magic V5)** | **Cover (`1060×2376`):** **111 / 111 (100.0%)**; **Unfolded inner (`2172×2352`):** **104 / 106 (98.1%)** automated (visually 100% including live calendar day rollover `13 → 14`); both visual contact sheets audited | [`qa/coverage_test.py`](qa/coverage_test.py) |
+| **Golden comparison vs built-in `.hwt`** | **0 FAIL / 0 WARN**, `5,084 / 5,084` PNGs `192×192`, `0` blank/corrupt PNGs, `0` ZIP data descriptors, `31` daily calendar sprites (`calendar1..31.png`) | [`qa/golden_compare.py`](qa/golden_compare.py) |
+| **Reproducible release APK** | Two clean `:app:assembleRelease` builds produced byte-identical `1,973,050`-byte APKs (`vcsInfo` and `dependenciesInfo` disabled; zero `INTERNET` permission) | [`docs/FDROID.md`](docs/FDROID.md) |
+
 ## Features
 
-- **Reads your installed packs** — supports common Android launcher formats (Nova, ADW, Lawnchair, Smart Launcher, and others).
-- **Whole pack or installed apps only** — export every app the pack knows about (including apps you haven't installed yet) or only what's on your phone.
-- **Style unmatched apps & live calendar** — optionally exports a pack's mask, backgrounds and overlay (`icon_mask.png`, `icon_background_*.png`, `icon_border.png`) plus HONOR's live calendar background and date color when the pack defines them.
+- **Reads your installed packs** — supports common Android launcher formats (Nova, ADW, Lawnchair, Smart Launcher, and others) up to HONOR's 20,000-icon limit / 220 MiB per export without crashing on massive packs like Arcticons or Cuscon (automatically prioritizing installed apps and custom picks first).
+- **No force-stop on MagicOS 11** — **Open Themes** launches `com.hihonor.android.thememanager/.PageActivity` with `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`, triggering HONOR's built-in local theme scan automatically (10/10 verified on Magic V5).
+- **Whole pack or installed apps only** — prioritizes installed apps and custom picks first, then exports every remaining package the pack maps.
+- **Style unmatched apps & live per-day calendar** — exports non-blank fallback masks, backgrounds, and overlays (`icon_mask.png`, `icon_background_*.png`, `icon_border.png`) plus the pack's exact 31 daily calendar icons (`dynamic_icons/com.android.calendar/calendar1.png`…`calendar31.png`) so HONOR Calendar automatically displays the pack's real artwork for today's date (even on frameless line-art packs like Arcticons).
 - **Smart gap filling & icon requests** — **Needs icon** lists uncovered apps, suggests matching icons by name or category, and lets you share the remaining list as a ready-to-send icon request for pack authors.
 - **Original icons toggle** — preview each app's real icon instead of your currently active theme's icon so you can see what a theme actually covers.
 - **Forgiving search** — searches across apps and pack artwork even with typos, split words, or initials.
-- **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Always saves a new copy; the original is never overwritten.
-- **Verified exports** — reads saved themes back and verifies file size and SHA-256 checksum before reporting success.
-- **Honest about limits** — flags apps HONOR can't theme (such as builds renamed after compilation).
-- **Adaptive, multilingual & private** — English and Italian translations, light and dark themes, responsive layouts for foldables, tablets, and landscape, ~1.6 MB APK, zero internet permission.
+- **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Always saves a new copy with HONOR-safe filenames (`[0-9A-Za-z_ ]`) and automatic patch version bumps on same-title re-exports.
+- **Config-change resilient exports** — retained `MainViewModel` state keeps active exports, imports, saves, and pending folder-replace prompts alive across folding/unfolding, dark mode, rotation, font scale, and locale changes.
+- **In-app "Report result" (zero telemetry)** — generates a transparent plain-text compatibility report you review and choose to copy, share, or open as a prefilled GitHub issue.
+- **Verified exports & honest limits** — reads saved themes back to verify byte length and SHA-256 checksum; flags builds HONOR cannot theme (renamed `resources.arsc` packages and `shortcut`/`.cts` exclusions).
+- **Adaptive, multilingual & private** — English and Italian translations, light and dark themes, responsive layouts for foldables, tablets, and landscape, ~1.9 MB APK, zero internet permission.
 
 ## Install
 
-1. Download the latest APK (and optional SHA-256 checksum) from [**Releases**](https://github.com/tzii/magic-themer/releases/latest) and install it (requires **Android 8.0+**).
-   - **Obtainium:** add `https://github.com/tzii/magic-themer` to track GitHub Releases automatically.
-   - **IzzyOnDroid / Fastlane:** store-listing metadata lives in `fastlane/metadata/android/`.
+1. Install via **[Obtainium](https://github.com/ImranR98/Obtainium)** (tap the badge above to track GitHub Releases and get automatic updates) or download the latest APK and `.sha256` checksum from [**Releases**](https://github.com/tzii/magic-themer/releases/latest) (requires **Android 8.0+**).
+   - **F-Droid:** reproducible build recipe lives in [`docs/FDROID.md`](docs/FDROID.md), with English/Italian store metadata in `fastlane/metadata/android/`.
 2. Install any icon packs from Google Play as usual. Magic Themer only reads packs already on your phone; it does not download or unlock paid packs.
 
 > [!NOTE]
@@ -61,11 +76,11 @@ HONOR Themes doesn't support third-party icon packs. **Magic Themer** reads an i
 1. Tap **Choose pack** and pick an installed icon pack.
 2. In **Apps**, use **Needs icon** to spot gaps. Tap an app to choose a suggested icon or search the pack. **Pack icons** browses all artwork in the pack, including alternatives.
 3. In **Theme**, check the name, designer, and description. Keep **Whole icon pack** on to include apps you haven't installed yet, or turn it off to export installed apps only.
-4. Tap **Save theme** and save into internal storage → `HONOR/Themes` (or `Downloads`, then move it there with Files).
-5. Open **HONOR Themes** → **Me → My downloads**, then **Customize → Icons** and apply your theme.
+4. Tap **Save theme** and save into internal storage → `HONOR/Themes` (or set `HONOR/Themes` once in **Settings → Save folder**).
+5. Tap **Open Themes** in Magic Themer — on MagicOS 11 this refreshes the local theme list automatically without force-stopping Themes — then open **Me → My downloads → Customize → Icons** and apply your theme.
 
 > [!TIP]
-> **Theme not showing up in HONOR Themes?** Tap **App info** in the save dialog, choose **Force stop**, then reopen HONOR Themes.
+> **Older MagicOS / EMUI build not showing a new theme?** Tap **App info** in the save dialog, choose **Force stop**, then reopen Themes.
 
 ### Edit an existing theme
 
@@ -73,10 +88,12 @@ Use **Open .hnt** (or **Open theme file** in the menu). Selecting an icon pack d
 
 ## Compatibility & limitations
 
-- Tested on an **HONOR Magic V5, MagicOS 10** (EU). Other HONOR and Huawei devices may work but are untested.
-- Icons are exported as `192 × 192` px PNGs. Pack fallback masks/backgrounds and live calendar icons are experimental and can be toggled in the **Theme** tab; dynamic clocks are exported as static icons.
+- Ground-truth loader behavior and live tests verified on **HONOR Magic V5, MagicOS 11.0.0.136 (EEA / Android 17)** (previously also tested on MagicOS 10.0.0.168 EU). Community device reports across more HONOR models are welcome via **Menu → Report result** (no telemetry; you review and send the report yourself).
+- Icons are exported as non-blank `192 × 192` px PNGs. Pack fallback masks/backgrounds and live calendar icons can be toggled in the **Theme** tab; dynamic clocks are exported as static icons.
+- Apps installed *after* a theme is applied keep their stock icon until you re-apply the theme in HONOR Themes.
+- HONOR's framework (`HwThemeManagerImpl.updateIconCache`) skips apps whose `resources.arsc` package differs from their installed package name, and any package/activity name containing `"shortcut"` or `".cts"`. Magic Themer flags these under **HONOR can't theme**.
 - HONOR themes one icon per app package, so apps with multiple launcher activities share one icon.
-- New wallpapers, fonts, lock screens, and system UI can't be created; imported ones are preserved when editing an existing theme.
+- New fonts, lock screens, and system UI can't be created; imported ones are preserved when editing an existing theme.
 - Encrypted, signed, or otherwise unusual theme formats aren't supported.
 - Icon artwork belongs to its creators. Keep themes made from packs for personal use unless the pack's author allows sharing.
 

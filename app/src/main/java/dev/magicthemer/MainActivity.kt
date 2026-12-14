@@ -1,6 +1,9 @@
 package dev.magicthemer
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.ApplicationInfo
@@ -43,6 +46,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ViewModelProvider
 import androidx.recyclerview.widget.ConcatAdapter
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -79,6 +83,7 @@ import dev.magicthemer.theme.ThemeExportHistory
 import dev.magicthemer.theme.ThemeExportRecord
 import dev.magicthemer.theme.ThemeFallbackStyle
 import dev.magicthemer.theme.ThemeIcon
+import dev.magicthemer.theme.ThemeMetadata
 import dev.magicthemer.theme.ThemePreview
 import dev.magicthemer.theme.SavedChoice
 import dev.magicthemer.theme.SavedRecipe
@@ -107,62 +112,103 @@ import org.json.JSONObject
 
 /** Offline icon-pack conversion and copy-based editing of ordinary local themes. */
 class MainActivity : AppCompatActivity() {
-    private data class Choice(val pack: String, val drawable: String)
-    private data class DocumentResult(val requestCode: Int, val resultCode: Int, val uri: String?)
     private data class RenderCandidate(val data: PackData, val mapping: IconMapping)
     private data class AppIconState(
         val imageKey: String, val status: String, val needsIcon: Boolean = false, val customized: Boolean = false,
         val unthemeable: Boolean = false,
     )
-    private val worker = Executors.newSingleThreadExecutor()
-    private var taskMarked = false
-    private val handler = Handler(Looper.getMainLooper())
-    private val repository by lazy { IconPackRepository(this) }
-    private val preferences by lazy { getSharedPreferences("builder", MODE_PRIVATE) }
+    private val vm by lazy { ViewModelProvider(this)[MainViewModel::class.java] }
+    private val worker get() = vm.worker
+    private var taskMarked: Boolean
+        get() = vm.state.taskMarked
+        set(value) { vm.updateState { it.copy(taskMarked = value) } }
+    private val handler get() = vm.mainHandler
+    private val repository get() = vm.repository
+    private val preferences get() = vm.preferences
     // Active sessions must survive Android's cache eviction under disk pressure.
-    private val themeWorkDir by lazy { File(filesDir, "theme-work").apply {
-        ensure(isDirectory || mkdirs(), R.string.error_storage_unavailable)
-    } }
-    private val exportHistory by lazy { ThemeExportHistory(File(filesDir, "export-history.tsv")) }
-    private val savedThemes by lazy { SavedThemeLibrary(File(filesDir, "saved-themes.tsv")) }
-    private val saveFolder by lazy { SaveFolder(this, preferences) }
-    private val wallpaperDir by lazy { File(filesDir, "wallpapers").apply { ensure(isDirectory || mkdirs(), R.string.error_storage_unavailable) } }
-    private val savedPreviewDir by lazy { File(filesDir, "saved-previews").apply { ensure(isDirectory || mkdirs(), R.string.error_storage_unavailable) } }
-    private val loadedPacks = ConcurrentHashMap<String, PackData>()
-    private val suggestionIndexes = ConcurrentHashMap<String, IconSuggestions>()
-    private val iconSearchIndexes = ConcurrentHashMap<String, Map<String, List<SearchText>>>()
+    private val themeWorkDir get() = vm.themeWorkDir
+    private val exportHistory get() = vm.exportHistory
+    private val savedThemes get() = vm.savedThemes
+    private val saveFolder get() = vm.saveFolder
+    private val wallpaperDir get() = vm.wallpaperDir
+    private val savedPreviewDir get() = vm.savedPreviewDir
+    private val loadedPacks get() = vm.loadedPacks
+    private val suggestionIndexes get() = vm.suggestionIndexes
+    private val iconSearchIndexes get() = vm.iconSearchIndexes
     /** Main thread only: normalized labels and package names reused across keystrokes. */
     private val searchTexts = HashMap<String, SearchText>()
-    private val failedIcons = ConcurrentHashMap.newKeySet<String>()
+    private val failedIcons get() = vm.failedIcons
     private val thumbnails by lazy { ThumbnailLoader(::renderThumbnail) }
-    private var packs = emptyList<IconPack>()
-    private var apps = emptyList<ApplicationTarget>()
-    private var installedPackages = emptySet<String>()
-    private var selectedPackPackages = emptySet<String>()
-    @Volatile private var document: ThemeDocument? = null
-    @Volatile private var packData: PackData? = null
-    private var appliedPack: PackData? = null
-    private val choices = linkedMapOf<String, Choice>()
-    private val removedPackages = linkedSetOf<String>()
-    private val importedCustomizations = linkedSetOf<String>()
-    private var importedHistoryMatched = false
-    private var busy = false
+    private var packs: List<IconPack>
+        get() = vm.packs
+        set(value) { vm.packs = value }
+    private var apps: List<ApplicationTarget>
+        get() = vm.apps
+        set(value) { vm.apps = value }
+    private var installedPackages: Set<String>
+        get() = vm.installedPackages
+        set(value) { vm.installedPackages = value }
+    private var selectedPackPackages: Set<String>
+        get() = vm.selectedPackPackages
+        set(value) { vm.selectedPackPackages = value }
+    private var document: ThemeDocument?
+        get() = vm.document
+        set(value) { vm.document = value }
+    private var packData: PackData?
+        get() = vm.packData
+        set(value) { vm.packData = value }
+    private var appliedPack: PackData?
+        get() = vm.appliedPack
+        set(value) { vm.appliedPack = value }
+    private val choices get() = vm.choices
+    private val removedPackages get() = vm.removedPackages
+    private val importedCustomizations get() = vm.importedCustomizations
+    private var importedHistoryMatched: Boolean
+        get() = vm.importedHistoryMatched
+        set(value) { vm.importedHistoryMatched = value }
+    private var busy: Boolean
+        get() = vm.state.busy
+        set(value) { vm.updateState { it.copy(busy = value) } }
     private var ready = false
-    private var initialized = false
-    private var deferredDocumentResult: DocumentResult? = null
-    private var revision = 0L
-    private var extension = "hnt"
-    private var pendingExport: String? = null
-    private var pendingReport = ""
+    private var initialized: Boolean
+        get() = vm.state.initialized
+        set(value) { vm.updateState { it.copy(initialized = value) } }
+    private var deferredDocumentResult: MainViewModel.DocumentResult?
+        get() = vm.deferredDocumentResult
+        set(value) { vm.deferredDocumentResult = value }
+    private var revision: Long
+        get() = vm.state.revision
+        set(value) { vm.updateState { it.copy(revision = value) } }
+    private var extension: String
+        get() = vm.extension
+        set(value) { vm.extension = value }
+    private var pendingExport: String?
+        get() = vm.pendingExport
+        set(value) { vm.pendingExport = value }
+    private var pendingReport: String
+        get() = vm.pendingReport
+        set(value) { vm.pendingReport = value }
     /** Suggested filename of an export whose save picker waits for the app to return to the foreground. */
-    private var pendingPickerName: String? = null
+    private var pendingPickerName: String?
+        get() = vm.pendingPickerName
+        set(value) { vm.pendingPickerName = value }
     /** The chosen wallpaper's JPEG in [wallpaperDir], or null to leave the phone's wallpaper alone. */
-    private var wallpaperFile: String? = null
-    private var wallpaperLabel = ""
-    private var selectedTab = 0
-    private var appFilter = FILTER_ALL
+    private var wallpaperFile: String?
+        get() = vm.wallpaperFile
+        set(value) { vm.wallpaperFile = value }
+    private var wallpaperLabel: String
+        get() = vm.wallpaperLabel
+        set(value) { vm.wallpaperLabel = value }
+    private var selectedTab: Int
+        get() = vm.selectedTab
+        set(value) { vm.selectedTab = value }
+    private var appFilter: Int
+        get() = vm.appFilter
+        set(value) { vm.appFilter = value }
     /** Show each app's own artwork rather than the icon of the theme applied on this phone. */
-    private var originalIcons = false
+    private var originalIcons: Boolean
+        get() = vm.originalIcons
+        set(value) { vm.originalIcons = value }
     private var typing = false
     private lateinit var toolbar: MaterialToolbar
     private lateinit var appBar: AppBarLayout
@@ -222,26 +268,50 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        pendingExport = savedInstanceState?.getString("pendingExport") ?: preferences.getString("pendingExport", null)
-        pendingReport = savedInstanceState?.getString("pendingReport") ?: preferences.getString("pendingReport", "").orEmpty()
-        // Survives process death too, so a picker blocked in the background still opens on return.
-        pendingPickerName = savedInstanceState?.getString("pendingPickerName") ?: preferences.getString("pendingPickerName", null)
-        selectedTab = savedInstanceState?.getInt("tab") ?: preferences.getInt("tab", 0)
-        appFilter = savedInstanceState?.getInt("appFilter") ?: preferences.getInt("appFilter", FILTER_ALL)
-        originalIcons = savedInstanceState?.getBoolean("originalIcons") ?: preferences.getBoolean("originalIcons", false)
-        extension = savedInstanceState?.getString("extension") ?: preferences.getString("extension", "hnt") ?: "hnt"
-        wallpaperFile = preferences.getString("wallpaperFile", null)?.takeIf(::isPrivateName)
-        wallpaperLabel = preferences.getString("wallpaperLabel", "").orEmpty()
+        val retainedSession = vm.state.initialized || vm.state.busy
+        if (!retainedSession) {
+            pendingExport = savedInstanceState?.getString("pendingExport") ?: preferences.getString("pendingExport", null)
+            pendingReport = savedInstanceState?.getString("pendingReport") ?: preferences.getString("pendingReport", "").orEmpty()
+            // Survives process death too, so a picker blocked in the background still opens on return.
+            pendingPickerName = savedInstanceState?.getString("pendingPickerName") ?: preferences.getString("pendingPickerName", null)
+            selectedTab = savedInstanceState?.getInt("tab") ?: preferences.getInt("tab", 0)
+            appFilter = savedInstanceState?.getInt("appFilter") ?: preferences.getInt("appFilter", FILTER_ALL)
+            originalIcons = savedInstanceState?.getBoolean("originalIcons") ?: preferences.getBoolean("originalIcons", false)
+            extension = savedInstanceState?.getString("extension") ?: preferences.getString("extension", "hnt") ?: "hnt"
+            wallpaperFile = preferences.getString("wallpaperFile", null)?.takeIf(::isPrivateName)
+            wallpaperLabel = preferences.getString("wallpaperLabel", "").orEmpty()
+        }
         if (savedInstanceState?.containsKey("documentRequest") == true) {
-            deferredDocumentResult = DocumentResult(savedInstanceState.getInt("documentRequest"),
+            deferredDocumentResult = MainViewModel.DocumentResult(savedInstanceState.getInt("documentRequest"),
                 savedInstanceState.getInt("documentResult"), savedInstanceState.getString("documentUri"))
         }
         buildUi(savedInstanceState)
         ready = true
-        val source = savedInstanceState?.getString("source") ?: preferences.getString("source", null)
-        val pack = savedInstanceState?.getString("pack") ?: preferences.getString("pack", null)
-        val applied = savedInstanceState?.getString("applied") ?: preferences.getString("applied", null)
-        initialize(source, pack, applied)
+        vm.attach(this)
+        if (retainedSession) {
+            // Recreated after a configuration change (dark mode, fold/unfold, font scale, locale):
+            // keep the retained state and any running export uninterrupted.
+            val currentState = vm.state
+            progress.visibility = if (currentState.busy) View.VISIBLE else View.GONE
+            if (currentState.statusMessage.isNotBlank()) status.text = currentState.statusMessage
+            refreshUi()
+            updateControls()
+            if (initialized && !busy) {
+                deferredDocumentResult?.let { result -> deferredDocumentResult = null; handleDocumentResult(result) }
+                val replacePrompt = vm.pendingReplacePrompt
+                if (replacePrompt != null) showReplacePrompt(replacePrompt)
+                else if (pendingPickerName != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launchSavePicker()
+            }
+        } else {
+            val source = savedInstanceState?.getString("source") ?: preferences.getString("source", null)
+            val pack = savedInstanceState?.getString("pack") ?: preferences.getString("pack", null)
+            val applied = savedInstanceState?.getString("applied") ?: preferences.getString("applied", null)
+            initialize(source, pack, applied)
+        }
+    }
+
+    internal fun applyRetainedStatus(message: String) {
+        if (::status.isInitialized) status.text = message
     }
 
     private fun buildUi(saved: Bundle?) {
@@ -271,7 +341,8 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, MENU_SHARE_REQUEST, 4, R.string.menu_share_request)
             menu.add(0, MENU_THEMES, 5, R.string.menu_open_themes)
             menu.add(0, MENU_HELP, 6, R.string.menu_how_to_apply)
-            menu.add(0, MENU_SETTINGS, 7, R.string.menu_settings)
+            menu.add(0, MENU_REPORT, 7, R.string.menu_report_result)
+            menu.add(0, MENU_SETTINGS, 8, R.string.menu_settings)
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     MENU_NEW -> if (!busy) confirmDiscard(R.string.dialog_discard_new_message, ::newTheme)
@@ -282,6 +353,7 @@ class MainActivity : AppCompatActivity() {
                     MENU_SHARE_REQUEST -> if (!busy) shareIconRequest()
                     MENU_THEMES -> openThemes()
                     MENU_HELP -> showGuide()
+                    MENU_REPORT -> if (!busy) showReportResultDialog()
                     MENU_SETTINGS -> showSettings()
                 }
                 true
@@ -662,22 +734,25 @@ class MainActivity : AppCompatActivity() {
             onSelect = { item -> packs.firstOrNull { it.packageName == item.key }?.let(::loadPack) })
     }
 
-    private fun loadPack(pack: IconPack, then: (() -> Unit)? = null) {
+    private fun loadPack(pack: IconPack, then: ((MainActivity) -> Unit)? = null) {
         saveSession()
         setBusy(true, getString(R.string.status_reading_pack, pack.label))
-        background(R.string.error_read_pack_failed) {
-            val data = repository.load(pack)
-            cachePack(data)
-            ui {
-                failedIcons.removeIf { it.startsWith("pack:${pack.packageName}:") }
-                packData = data
-                selectedPackPackages = data.mappings.mapTo(hashSetOf()) { it.packageName }
-                if (document == null) restoreSession()
-                fillDefaultCredits()
-                persist(); refreshUi()
-                setBusy(false, if (document == null) getString(R.string.status_pack_loaded_new, data.drawables.size)
-                else getString(R.string.status_pack_loaded_imported))
-                then?.invoke()
+        vm.runBackground(R.string.error_read_pack_failed) { vmRef, _ ->
+            val data = vmRef.repository.load(pack)
+            vmRef.cachePack(data)
+            vmRef.dispatchUi { host ->
+                host.failedIcons.removeIf { it.startsWith("pack:${pack.packageName}:") }
+                host.packData = data
+                host.selectedPackPackages = data.mappings.mapTo(hashSetOf()) { it.packageName }
+                if (host.document == null) {
+                    vmRef.lastExportedIconCount = 0; vmRef.lastExportedPackLabel = ""
+                    host.restoreSession()
+                }
+                host.fillDefaultCredits()
+                host.persist(); host.refreshUi()
+                host.setBusy(false, if (host.document == null) host.getString(R.string.status_pack_loaded_new, data.drawables.size)
+                else host.getString(R.string.status_pack_loaded_imported))
+                then?.invoke(host)
             }
         }
     }
@@ -919,8 +994,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun chooseIcon(target: ApplicationTarget, explained: Boolean = false) {
         if (!target.honorThemeable && !explained) {
+            val detail = if (target.isShortcutOrCtsExcluded) {
+                getString(R.string.dialog_unthemeable_shortcut_message, target.packageName)
+            } else {
+                getString(R.string.dialog_unthemeable_message, target.packageName, target.resourcePackage.orEmpty())
+            }
             MaterialAlertDialogBuilder(this).setTitle(getString(R.string.dialog_unthemeable_title, target.label))
-                .setMessage(getString(R.string.dialog_unthemeable_message, target.packageName, target.resourcePackage.orEmpty()))
+                .setMessage(detail)
                 .setPositiveButton(R.string.action_choose_anyway) { _, _ -> chooseIcon(target, explained = true) }
                 .setNegativeButton(R.string.action_close, null).show()
             return
@@ -988,7 +1068,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun assign(target: ApplicationTarget, data: PackData, drawable: String) {
-        choices[target.packageName] = Choice(data.pack.packageName, drawable)
+        choices[target.packageName] = MainViewModel.Choice(data.pack.packageName, drawable)
         removedPackages.remove(target.packageName)
         saveSession(); refreshUi(); status.text = getString(R.string.status_icon_selected, target.label)
     }
@@ -1187,6 +1267,7 @@ class MainActivity : AppCompatActivity() {
                     saveSession()
                     val old = document
                     document = imported; appliedPack = null; choices.clear(); removedPackages.clear()
+                    vm.lastExportedIconCount = 0; vm.lastExportedPackLabel = ""
                     wallpaperFile = null; wallpaperLabel = ""
                     importedCustomizations.clear()
                     importedHistoryMatched = history != null
@@ -1249,6 +1330,7 @@ class MainActivity : AppCompatActivity() {
         val old = document
         document = null; appliedPack = null; choices.clear(); removedPackages.clear()
         importedCustomizations.clear(); importedHistoryMatched = false
+        vm.lastExportedIconCount = 0; vm.lastExportedPackLabel = ""
         wallpaperFile = null; wallpaperLabel = ""
         old?.let { ThemeEditor.close(it); it.sourceFile.delete() }
         ready = false
@@ -1258,123 +1340,6 @@ class MainActivity : AppCompatActivity() {
         ready = true
         saveSession(); persist(); refreshUi()
         status.setText(R.string.status_new_theme)
-    }
-
-    private fun exportCandidates(
-        data: PackData?, assignments: Map<String, Choice>, exportApps: List<ApplicationTarget>,
-        exportPacks: List<IconPack>, includeAll: Boolean, imported: Boolean, removed: Set<String>,
-    ): List<RenderCandidate> {
-        val selected = linkedMapOf<String, RenderCandidate>()
-        data?.let { source ->
-            ThemeMappingSelector.select(source.mappings, exportApps, includeAll).forEach { selected[it.packageName] = RenderCandidate(source, it) }
-        }
-        val installed = exportApps.mapTo(hashSetOf()) { it.packageName }
-        assignments.forEach { (pkg, choice) ->
-            if (imported || includeAll || pkg in installed) {
-                val source = loadedPacks[choice.pack]
-                    ?: exportPacks.firstOrNull { it.packageName == choice.pack }?.let { repository.load(it).also(::cachePack) }
-                    ?: throw failure(R.string.error_pack_uninstalled, pkg)
-                val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
-                selected[pkg] = RenderCandidate(source, IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, choice.drawable))
-            }
-        }
-        removed.forEach(selected::remove)
-        ensure(selected.size <= ThemeArchive.MAX_ICON_COUNT, R.string.error_too_many_apps)
-        return selected.values.toList()
-    }
-
-    private fun encodePng(bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use { buffer ->
-        ensure(bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer), R.string.error_icon_encode)
-        buffer.toByteArray()
-    }
-
-    private fun buildFallbackStyle(data: PackData?): ThemeFallbackStyle? {
-        val style = data?.fallbackStyle?.takeIf { it.hasAssets } ?: return null
-        val packPkg = data.pack.packageName
-        val backgroundPngs = ArrayList<ByteArray>()
-        var firstBackgroundPixels: IntArray? = null
-        for (name in style.backgrounds.take(ThemeDynamicAssets.MAX_BACKGROUNDS)) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
-            try {
-                val png = encodePng(bmp)
-                if (png.size <= ThemeArchive.MAX_ICON_BYTES) {
-                    if (firstBackgroundPixels == null) {
-                        firstBackgroundPixels = IntArray(ICON_SIZE * ICON_SIZE).also { bmp.getPixels(it, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) }
-                    }
-                    backgroundPngs += png
-                }
-            } finally { bmp.recycle() }
-        }
-        val maskScale = if (backgroundPngs.isNotEmpty()) style.scale else 1f
-        var maskPng: ByteArray? = null
-        for (name in style.masks) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
-            val src = IntArray(ICON_SIZE * ICON_SIZE).also {
-                try { bmp.getPixels(it, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) } finally { bmp.recycle() }
-            }
-            val honorPixels = ThemeDynamicAssets.invertAlphaToBlackMask(src, ICON_SIZE, ICON_SIZE, maskScale)
-            val out = Bitmap.createBitmap(honorPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
-            try {
-                val png = encodePng(out)
-                if (png.size <= ThemeArchive.MAX_ICON_BYTES) { maskPng = png; break }
-            } finally { out.recycle() }
-        }
-        if (maskPng == null && firstBackgroundPixels != null) {
-            val silhouette = ThemeDynamicAssets.alphaSilhouetteToBlackMask(firstBackgroundPixels, ICON_SIZE, ICON_SIZE, style.scale)
-            val out = Bitmap.createBitmap(silhouette, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
-            try {
-                val png = encodePng(out)
-                if (png.size <= ThemeArchive.MAX_ICON_BYTES) maskPng = png
-            } finally { out.recycle() }
-        }
-        var borderPng: ByteArray? = null
-        for (name in style.upons) {
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
-            try {
-                val png = encodePng(bmp)
-                if (png.size <= ThemeArchive.MAX_ICON_BYTES) { borderPng = png; break }
-            } finally { bmp.recycle() }
-        }
-        // EMUI/HONOR HwResourcesImpl.getAllBgImage() only loads icon_background*.png
-        // when icon_border.png is present, so supply a transparent border if needed.
-        if (borderPng == null && backgroundPngs.isNotEmpty()) {
-            val transparent = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
-            try { borderPng = encodePng(transparent) } finally { transparent.recycle() }
-        }
-        return ThemeFallbackStyle(maskPng, borderPng, backgroundPngs).takeUnless { it.isEmpty }
-    }
-
-    private fun buildDynamicCalendar(
-        data: PackData?,
-        installedPackages: Set<String>,
-        removed: Set<String>,
-        assignments: Map<String, Choice>,
-    ): ThemeDynamicCalendar? {
-        if (data == null || data.calendarMappings.isEmpty()) return null
-        val calendarPkgs = setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar")
-        if (calendarPkgs.any { it in removed || it in assignments }) return null
-        val chosen = ThemeDynamicAssets.selectCalendarMapping(data.calendarMappings, installedPackages) ?: return null
-        val packPkg = data.pack.packageName
-        val samples = ArrayList<IntArray>()
-        val daysToTry = ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS + (1..31).filter { it !in ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS }
-        for (day in daysToTry) {
-            if (samples.size >= ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS.size) break
-            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            val bmp = repository.renderPackResource(packPkg, chosen.prefix + day, ICON_SIZE) ?: continue
-            val pixels = IntArray(ICON_SIZE * ICON_SIZE)
-            try { bmp.getPixels(pixels, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) } finally { bmp.recycle() }
-            samples += pixels
-        }
-        if (samples.size < 4) return null
-        val (bgPixels, dateColorHex) = ThemeDynamicAssets.extractBackgroundAndDateColor(samples, ICON_SIZE, ICON_SIZE)
-        val out = Bitmap.createBitmap(bgPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
-        return try {
-            val png = encodePng(out)
-            if (png.size <= ThemeArchive.MAX_ICON_BYTES) ThemeDynamicCalendar(png, dateColorHex) else null
-        } finally { out.recycle() }
     }
 
     private fun exportTheme(confirmedTitle: String? = null) {
@@ -1420,46 +1385,77 @@ class MainActivity : AppCompatActivity() {
         val recipe = if (source != null) null else SavedRecipe(designer, brief, includeAll, styleUnmatched.isChecked, liveCalendar.isChecked,
             assignments.map { (pkg, choice) -> SavedChoice(pkg, choice.pack, choice.drawable) }, removed, wallpaperFile, wallpaperLabel)
         val basePack = (if (source == null) packData else appliedPack)?.pack
+        val nextVersion = if (source == null) {
+            val verKey = "exportVersion:$title"
+            val prevVer = preferences.getString(verKey, null)
+            if (prevVer == null) ThemeArchive.SCHEMA_VERSION else ThemeMetadata.bumpVersion(prevVer)
+        } else ThemeArchive.SCHEMA_VERSION
         beginTask(TASK_EXPORT, getString(R.string.status_preparing_theme))
-        background(R.string.error_build_failed) {
-            val wallpaper = wallpaperSource?.let { file -> if (file.isFile) file.readBytes() else throw failure(R.string.error_wallpaper_missing) }
-            val candidates = exportCandidates(base, assignments, exportApps, exportPacks, includeAll, source != null, removed)
-                .sortedBy { it.mapping.packageName }
-            ensure(source != null || candidates.isNotEmpty(), R.string.error_no_icons_selected)
+        // Capture zero MainActivity references inside this worker closure so a destroyed Activity
+        // undergoing config change can be GC'd immediately during large exports.
+        vm.runBackground(R.string.error_build_failed) { vmRef, appCtx ->
+            val workDir = vmRef.themeWorkDir
+            val wallpaper = wallpaperSource?.let { file -> if (file.isFile) file.readBytes() else throw userFailure(appCtx, R.string.error_wallpaper_missing) }
+            val candidates = buildExportCandidates(vmRef, appCtx, base, assignments, exportApps, exportPacks, includeAll, source != null, removed)
+            checkCondition(appCtx, source != null || candidates.isNotEmpty(), R.string.error_no_icons_selected)
             val replacements = if (source != null) linkedMapOf<String, ByteArray>() else null
-            val streamedIcons = if (source == null) ThemeArchive.StreamingIcons(themeWorkDir) else null
+            val keptEntries = if (source != null && !replaceAll) source.iconEntries.keys - removed else emptySet()
+            val baseInnerEntries = if (source == null) 0 else {
+                val dropped = if (replaceAll) source.iconEntries.size else removed.count { it in source.iconEntries }
+                (source.innerEntryCount - dropped).coerceAtLeast(0)
+            }
+            val streamedIcons = if (source == null) ThemeArchive.StreamingIcons(workDir) else null
             val previewPackages = if (!regeneratePreview) emptyList() else {
                 val artwork = candidates.associate { it.mapping.packageName to "${it.data.pack.packageName}:${it.mapping.drawableName}" }
-                val kept = if (source != null && !replaceAll) source.iconEntries.keys - removed else emptySet()
-                ThemePreview.pickPackages(candidates.map { it.mapping.packageName } + kept, exportApps.map { it.packageName }, artwork::get)
+                ThemePreview.pickPackages(candidates.map { it.mapping.packageName } + keptEntries, exportApps.map { it.packageName }, artwork::get)
             }
             val previewWanted = previewPackages.toHashSet()
             val previewIcons = HashMap<String, Bitmap>()
-            var missing = 0; var bytes = 0L
-            val output = File.createTempFile("export-", ".$format", themeWorkDir)
+            var missing = 0; var omittedForBudget = 0; var bytes = 0L; var addedNew = 0
+            val reserveEntries = ThemeDynamicAssets.MAX_BACKGROUNDS + 35
+            val editReserveBytes = (ThemeDynamicAssets.MAX_BACKGROUNDS + 33).toLong() * ThemeArchive.MAX_ICON_BYTES
+            val output = File.createTempFile("export-", ".$format", workDir)
             try {
                 candidates.forEachIndexed { index, candidate ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    val bitmap = repository.render(candidate.data, candidate.mapping, ICON_SIZE)
+                    val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
                     if (bitmap == null) missing++ else try {
-                        val png = encodePng(bitmap)
-                        ensure(png.size <= ThemeArchive.MAX_ICON_BYTES, R.string.error_icon_too_large)
-                        bytes += png.size; if (bytes > ThemeArchive.MAX_TOTAL_ICON_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_ICONS_TOO_LARGE))
-                        if (streamedIcons != null) streamedIcons.addIcon(candidate.mapping.packageName, png)
-                        else replacements!![candidate.mapping.packageName] = png
-                        val pkg = candidate.mapping.packageName
-                        if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                        val png = encodePngBitmap(appCtx, bitmap)
+                        if (png.size > ThemeArchive.MAX_ICON_BYTES) {
+                            missing++
+                        } else if (streamedIcons != null) {
+                            if (streamedIcons.canAccept(png.size)) {
+                                streamedIcons.addIcon(candidate.mapping.packageName, png)
+                                bytes += png.size
+                                val pkg = candidate.mapping.packageName
+                                if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                            } else {
+                                omittedForBudget++
+                            }
+                        } else {
+                            val pkg = candidate.mapping.packageName
+                            val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
+                            val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
+                            if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
+                                replacements!![pkg] = png
+                                if (isNew) addedNew++
+                                bytes += png.size
+                                if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                            } else {
+                                omittedForBudget++
+                            }
+                        }
                     } finally { bitmap.recycle() }
-                    if (index % 20 == 0) ui { status.text = getString(R.string.status_rendering_icons, index + 1, candidates.size) }
+                    if (index % 20 == 0) vmRef.postStatus(appCtx.getString(R.string.status_rendering_icons, index + 1, candidates.size))
                 }
                 val writtenIcons = streamedIcons?.count ?: replacements!!.size
-                if (candidates.isNotEmpty() && (source == null || replaceAll)) ensure(writtenIcons > 0, R.string.error_no_icons_readable)
-                ui { status.setText(R.string.status_packaging_theme) }
-                val fallbackStyle = if (includeStyle) buildFallbackStyle(base) else null
-                val dynamicCalendar = if (includeLiveCalendar) buildDynamicCalendar(base, exportApps.mapTo(hashSetOf()) { it.packageName }, removed, assignments) else null
+                if (candidates.isNotEmpty() && (source == null || replaceAll)) checkCondition(appCtx, writtenIcons > 0, R.string.error_no_icons_readable)
+                vmRef.postStatus(appCtx.getString(R.string.status_packaging_theme))
+                val fallbackStyle = if (includeStyle) buildFallbackStyleAsset(vmRef.repository, appCtx, base) else null
+                val dynamicCalendar = if (includeLiveCalendar) buildDynamicCalendarAsset(vmRef.repository, appCtx, base, exportApps.mapTo(hashSetOf()) { it.packageName }, removed, assignments) else null
                 if (source != null && !replaceAll) previewPackages.filter { it !in previewIcons && it !in removed }.forEach { pkg ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    ThemeEditor.readIcon(source, pkg)?.let { png -> decodeThemePng(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[pkg] = it } }
+                    ThemeEditor.readIcon(source, pkg)?.let { png -> decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[pkg] = it } }
                 }
                 val shownIcons = previewPackages.mapNotNull(previewIcons::get)
                 // A theme without static icons keeps its previews rather than getting a blank one.
@@ -1468,61 +1464,88 @@ class MainActivity : AppCompatActivity() {
                     try { ThemePreviewRenderer.render(title, shownIcons, backdrop) } finally { backdrop?.recycle() }
                 } else null
                 val iconsPreview = preview
+                // Older themes exported before blank-placeholder rejection may carry 100%-transparent
+                // fallback PNGs; surgically remove only blank entries (and replace a blank border
+                // with a minimal invisible non-blank border if valid backgrounds remain).
+                var effectiveFallback = fallbackStyle
+                var blankFallbackNames: Set<String> = emptySet()
+                if (source != null && fallbackStyle == null) {
+                    val allFallbacks = ThemeEditor.listFallbackEntries(source)
+                    val entryBytes = allFallbacks.associateWith { ThemeEditor.readInnerEntry(source, it) }
+                    blankFallbackNames = entryBytes.filterValues { it != null && isBlankPngBytes(it) }.keys
+                    val nonBlankBgs = allFallbacks.filter { it.startsWith("icon_background") && it !in blankFallbackNames }
+                    if ("icon_border.png" in blankFallbackNames && nonBlankBgs.isNotEmpty()) {
+                        val borderPixels = ThemeDynamicAssets.minimalInvisibleBorderPixels(ICON_SIZE)
+                        val invisible = Bitmap.createBitmap(borderPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+                        val borderPng = try { encodePngBitmap(appCtx, invisible) } finally { invisible.recycle() }
+                        effectiveFallback = ThemeFallbackStyle(
+                            maskPng = entryBytes["icon_mask.png"]?.takeIf { "icon_mask.png" !in blankFallbackNames },
+                            borderPng = borderPng,
+                            backgroundPngs = nonBlankBgs.mapNotNull { entryBytes[it] }.take(ThemeDynamicAssets.MAX_BACKGROUNDS),
+                        )
+                        blankFallbackNames = emptySet()
+                    }
+                }
                 output.outputStream().use { stream ->
                     if (source == null) ThemeArchive.writeStreamed(
                         stream, title, sourceLabel, streamedIcons!!, format,
-                        preview = preview, iconsPreview = iconsPreview, tempDirectory = themeWorkDir, designer = designer, briefInfo = brief,
-                        wallpaper = wallpaper, fallbackStyle = fallbackStyle, dynamicCalendar = dynamicCalendar,
+                        preview = preview, iconsPreview = iconsPreview, tempDirectory = workDir, designer = designer, briefInfo = brief,
+                        wallpaper = wallpaper, fallbackStyle = effectiveFallback, dynamicCalendar = dynamicCalendar, version = nextVersion,
                     ) else ThemeEditor.write(source, stream, title, designer, brief, replacements!!, removed, replaceAll, preview, iconsPreview,
-                        upgradeMinimalProfile = repair, fallbackStyle = fallbackStyle, dynamicCalendar = dynamicCalendar, wallpaper = wallpaper)
+                        upgradeMinimalProfile = repair, fallbackStyle = effectiveFallback, dynamicCalendar = dynamicCalendar, wallpaper = wallpaper,
+                        bumpVersion = title == source.title.trim(), removedFallbackEntries = blankFallbackNames)
                 }
+                if (source == null) vmRef.preferences.edit().putString("exportVersion:$title", nextVersion).apply()
                 val overwrittenByPack = if (source != null && base != null && !replaceAll) {
                     ThemeMappingSelector.select(base.mappings, exportApps, includeAll).mapTo(hashSetOf()) { it.packageName }
                 } else emptySet()
                 val finalCustomized = (priorCustomizations - removed - overwrittenByPack) + assignments.keys
                 runCatching {
                     val (archiveSha, iconsSha) = ThemeExportHistory.hashExport(output)
-                    exportHistory.record(ThemeExportRecord(archiveSha, iconsSha, title, base?.pack?.packageName, finalCustomized))
+                    vmRef.exportHistory.record(ThemeExportRecord(archiveSha, iconsSha, title, base?.pack?.packageName, finalCustomized))
                 }
                 val count = if (source == null || replaceAll) writtenIcons else (source.iconEntries.keys - removed + replacements!!.keys).size
                 val calendarSuppressedByUser = setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar").any { it in removed || it in assignments }
                 val reportParts = buildList {
-                    add(resources.getQuantityString(R.plurals.report_icons_saved, count, count))
+                    add(appCtx.resources.getQuantityString(R.plurals.report_icons_saved, count, count))
                     when {
-                        fallbackStyle != null -> add(getString(R.string.report_fallback_included))
-                        includeStyle && base?.fallbackStyle?.hasAssets == true -> add(getString(R.string.report_fallback_skipped))
+                        fallbackStyle != null -> add(appCtx.getString(R.string.report_fallback_included))
+                        includeStyle && base?.fallbackStyle?.hasAssets == true -> add(appCtx.getString(R.string.report_fallback_skipped))
                     }
                     when {
-                        dynamicCalendar != null && source?.hasLauncherModule == true -> add(getString(R.string.report_live_calendar_existing_launcher))
-                        dynamicCalendar != null -> add(getString(R.string.report_live_calendar_included))
-                        includeLiveCalendar && base?.calendarMappings?.isNotEmpty() == true && !calendarSuppressedByUser -> add(getString(R.string.report_live_calendar_skipped))
+                        dynamicCalendar != null && dynamicCalendar.needsLauncherModule && source?.hasLauncherModule == true -> add(appCtx.getString(R.string.report_live_calendar_existing_launcher))
+                        dynamicCalendar != null -> add(appCtx.getString(R.string.report_live_calendar_included))
+                        includeLiveCalendar && base?.calendarMappings?.isNotEmpty() == true && !calendarSuppressedByUser -> add(appCtx.getString(R.string.report_live_calendar_skipped))
                     }
-                    if (missing > 0) add(resources.getQuantityString(R.plurals.report_missing_skipped, missing, missing))
-                    if (source != null && !repair && preview != null) add(getString(R.string.report_preview_refreshed))
-                    if (wallpaper != null) add(getString(R.string.report_wallpaper_included))
+                    if (missing > 0) add(appCtx.resources.getQuantityString(R.plurals.report_missing_skipped, missing, missing))
+                    if (omittedForBudget > 0) add(appCtx.getString(R.string.report_budget_omitted, omittedForBudget))
+                    if (source != null && !repair && preview != null) add(appCtx.getString(R.string.report_preview_refreshed))
+                    if (wallpaper != null) add(appCtx.getString(R.string.report_wallpaper_included))
                 }
                 // Saved themes list it once the save is verified, with a small copy of its preview.
                 runCatching {
-                    val pendingPreview = File(savedPreviewDir, PENDING_PREVIEW)
-                    val listPreview = (preview ?: source?.iconsPreview)?.let(::savedThumbnail)
+                    val pendingPreview = File(vmRef.savedPreviewDir, PENDING_PREVIEW)
+                    val listPreview = (preview ?: source?.iconsPreview)?.let(::encodeSavedThumbnail)
                     if (listPreview != null) pendingPreview.writeBytes(listPreview) else pendingPreview.delete()
                 }
                 val pendingRecord = SavedTheme(UUID.randomUUID().toString(), 0L, title, "", "", 0L, count, format,
-                    basePack?.packageName, basePack?.label, basePack?.let { packVersion(it.packageName) }, recipe)
+                    basePack?.packageName, basePack?.label, basePack?.let { vmRef.packVersion(it.packageName) }, recipe)
                 val report = reportParts.joinToString("; ") + "."
-                ui(onDiscard = { output.delete() }) {
-                    pendingExport?.let(::File)?.takeIf(::isWorkingExport)?.delete()
-                    pendingExport = output.absolutePath; pendingReport = report
-                    preferences.edit().putString(PENDING_FINGERPRINT, fingerprint)
+                vmRef.lastExportedIconCount = count
+                vmRef.lastExportedPackLabel = sourceLabel
+                vmRef.dispatchUi(onClearedDiscard = { output.delete() }) { host ->
+                    host.pendingExport?.let(::File)?.takeIf(host::isWorkingExport)?.delete()
+                    host.pendingExport = output.absolutePath; host.pendingReport = report
+                    vmRef.preferences.edit().putString(PENDING_FINGERPRINT, fingerprint)
                         .putString(PENDING_SAVED, SavedThemeLibrary.format(pendingRecord)).apply()
-                    persist(); setBusy(false, getString(R.string.status_export_choose_location, report))
-                    val safeName = title.replace(Regex("[^\\p{L}\\p{N} _-]"), "_").take(64).ifBlank { "Magic Theme" }
+                    host.persist(); host.setBusy(false, host.getString(R.string.status_export_choose_location, report))
+                    val safeName = ThemeDynamicAssets.sanitizeHonorFilenameStem(title)
                     val sameName = source != null && title == source.title.trim()
-                    pendingPickerName = safeName + if (sameName) "-edited.$format" else ".$format"
-                    persist()
+                    host.pendingPickerName = safeName + if (sameName) " edited.$format" else ".$format"
+                    host.persist()
                     // Android blocks activity starts from the background; a long export
                     // finished while the user was away opens the picker on return.
-                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launchSavePicker()
+                    if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.launchSavePicker()
                 }
             } catch (failure: Throwable) { output.delete(); throw failure }
             finally { streamedIcons?.close(); previewIcons.values.forEach { it.recycle() } }
@@ -1580,7 +1603,7 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Platform document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val result = DocumentResult(requestCode, resultCode, data?.data?.toString())
+        val result = MainViewModel.DocumentResult(requestCode, resultCode, data?.data?.toString())
         if (!initialized && requestCode in setOf(OPEN_THEME, SAVE_THEME, PICK_WALLPAPER, CHOOSE_FOLDER)) {
             deferredDocumentResult = result
             return
@@ -1588,7 +1611,7 @@ class MainActivity : AppCompatActivity() {
         handleDocumentResult(result)
     }
 
-    private fun handleDocumentResult(result: DocumentResult) {
+    private fun handleDocumentResult(result: MainViewModel.DocumentResult) {
         val requestCode = result.requestCode
         val resultCode = result.resultCode
         val uri = result.uri?.let(Uri::parse)
@@ -1615,22 +1638,42 @@ class MainActivity : AppCompatActivity() {
     /** Save straight into the chosen folder, asking first before replacing a file with the same name. */
     private fun saveToFolder(tree: Uri, name: String) {
         setBusy(true, getString(R.string.status_saving_file))
-        background(R.string.error_save_failed) {
-            runCatching { saveFolder.removeStalePartials(tree) }
-            val existing = runCatching { saveFolder.find(tree, name) }.getOrNull()
-            val folderName = saveFolder.displayName(tree).orEmpty()
-            ui {
-                if (existing == null) { saveExport(null, FolderSave(tree, name, null)); return@ui }
-                setBusy(false, getString(R.string.status_save_name_taken, name))
-                MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_replace_title)
-                    .setMessage(getString(R.string.dialog_replace_message, name, folderName))
-                    .setPositiveButton(R.string.action_replace) { _, _ -> saveExport(null, FolderSave(tree, name, existing)) }
-                    .setNeutralButton(R.string.action_keep_both) { _, _ -> saveExport(null, FolderSave(tree, name, null)) }
-                    .setNegativeButton(R.string.action_choose_location) { _, _ -> launchPicker(name) }
-                    .setOnCancelListener { status.setText(R.string.status_save_cancelled) }
-                    .show()
+        vm.runBackground(R.string.error_save_failed) { vmRef, _ ->
+            runCatching { vmRef.saveFolder.removeStalePartials(tree) }
+            val existing = runCatching { vmRef.saveFolder.find(tree, name) }.getOrNull()
+            val folderName = vmRef.saveFolder.displayName(tree).orEmpty()
+            vmRef.dispatchUi { host ->
+                if (existing == null) { host.saveExport(null, FolderSave(tree, name, null)); return@dispatchUi }
+                val prompt = MainViewModel.ReplacePrompt(tree.toString(), name, existing.toString(), folderName)
+                vmRef.pendingReplacePrompt = prompt
+                host.setBusy(false, host.getString(R.string.status_save_name_taken, name))
+                host.showReplacePrompt(prompt)
             }
         }
+    }
+
+    private fun showReplacePrompt(prompt: MainViewModel.ReplacePrompt) {
+        val tree = Uri.parse(prompt.treeUri)
+        val existing = Uri.parse(prompt.existingUri)
+        MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_replace_title)
+            .setMessage(getString(R.string.dialog_replace_message, prompt.name, prompt.folderName))
+            .setPositiveButton(R.string.action_replace) { _, _ ->
+                vm.pendingReplacePrompt = null
+                saveExport(null, FolderSave(tree, prompt.name, existing))
+            }
+            .setNeutralButton(R.string.action_keep_both) { _, _ ->
+                vm.pendingReplacePrompt = null
+                saveExport(null, FolderSave(tree, prompt.name, null))
+            }
+            .setNegativeButton(R.string.action_choose_location) { _, _ ->
+                vm.pendingReplacePrompt = null
+                launchPicker(prompt.name)
+            }
+            .setOnCancelListener {
+                vm.pendingReplacePrompt = null
+                status.setText(R.string.status_save_cancelled)
+            }
+            .show()
     }
 
     /** Copy the working export to [picked] or a new document in [folder], verify it, then list it in Saved themes. */
@@ -1852,18 +1895,7 @@ class MainActivity : AppCompatActivity() {
         }
     }.getOrNull()
 
-    private fun decodeThemePng(bytes: ByteArray, size: Int): Bitmap? {
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
-        var sample = 1
-        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
-        val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
-        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
-        return if (decoded.width == size && decoded.height == size) decoded else {
-            Bitmap.createScaledBitmap(decoded, size, size, true).also { decoded.recycle() }
-        }
-    }
+    private fun decodeThemePng(bytes: ByteArray, size: Int): Bitmap? = decodeThemePngBytes(bytes, size)
 
     private fun updateWallpaperUi() {
         if (!::wallpaperSummary.isInitialized) return
@@ -1962,16 +1994,7 @@ class MainActivity : AppCompatActivity() {
         return "\n\n" + getString(R.string.tip_save_folder)
     }
 
-    private fun packVersion(packageName: String): Long? =
-        runCatching { PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0)) }.getOrNull()
-
-    /** A 360 × 640 copy of a theme preview for the Saved themes list. */
-    private fun savedThumbnail(preview: ByteArray): ByteArray? {
-        val decoded = BitmapFactory.decodeByteArray(preview, 0, preview.size, BitmapFactory.Options().apply { inSampleSize = 2 }) ?: return null
-        return try {
-            ByteArrayOutputStream().use { out -> if (decoded.compress(Bitmap.CompressFormat.JPEG, 80, out)) out.toByteArray() else null }
-        } finally { decoded.recycle() }
-    }
+    private fun packVersion(packageName: String): Long? = vm.packVersion(packageName)
 
     /** Runs on the save worker once a save is verified. */
     private fun recordSavedTheme(destination: Uri, filename: String?, bytes: Long) {
@@ -2039,22 +2062,22 @@ class MainActivity : AppCompatActivity() {
         val recipe = theme.recipe ?: return
         val pack = packs.firstOrNull { it.packageName == theme.packPackage } ?: run { status.setText(R.string.status_saved_pack_missing); return }
         newTheme()
-        loadPack(pack) {
-            choices.clear(); removedPackages.clear()
-            recipe.choices.filter { choice -> packs.any { it.packageName == choice.pack } }.forEach { choices[it.packageName] = Choice(it.pack, it.drawable) }
-            removedPackages += recipe.removed
-            ready = false
-            titleInput.setText(theme.title); designerInput.setText(recipe.designer); briefInput.setText(recipe.briefInfo)
-            wholePack.isChecked = recipe.wholePack; styleUnmatched.isChecked = recipe.styleUnmatched; liveCalendar.isChecked = recipe.liveCalendar
-            extension = if (theme.format == "hwt") "hwt" else "hnt"
-            formatInput.setText(formatLabels()[if (extension == "hwt") 1 else 0], false)
-            wallpaperFile = recipe.wallpaperFile?.takeIf { isPrivateName(it) && File(wallpaperDir, it).isFile }
-            wallpaperLabel = if (wallpaperFile != null) recipe.wallpaperLabel else ""
-            ready = true
-            saveSession(); persist(); loadChoicePacks(); refreshUi(forceRebind = true)
+        loadPack(pack) { host ->
+            host.choices.clear(); host.removedPackages.clear()
+            recipe.choices.filter { choice -> host.packs.any { it.packageName == choice.pack } }.forEach { host.choices[it.packageName] = MainViewModel.Choice(it.pack, it.drawable) }
+            host.removedPackages += recipe.removed
+            host.ready = false
+            host.titleInput.setText(theme.title); host.designerInput.setText(recipe.designer); host.briefInput.setText(recipe.briefInfo)
+            host.wholePack.isChecked = recipe.wholePack; host.styleUnmatched.isChecked = recipe.styleUnmatched; host.liveCalendar.isChecked = recipe.liveCalendar
+            host.extension = if (theme.format == "hwt") "hwt" else "hnt"
+            host.formatInput.setText(host.formatLabels()[if (host.extension == "hwt") 1 else 0], false)
+            host.wallpaperFile = recipe.wallpaperFile?.takeIf { host.isPrivateName(it) && File(host.wallpaperDir, it).isFile }
+            host.wallpaperLabel = if (host.wallpaperFile != null) recipe.wallpaperLabel else ""
+            host.ready = true
+            host.saveSession(); host.persist(); host.loadChoicePacks(); host.refreshUi(forceRebind = true)
             // The loaded state matches a verified save.
-            preferences.edit().putString(SAVED_FINGERPRINT, workFingerprint()).apply()
-            status.text = getString(R.string.status_saved_loaded, theme.title)
+            host.preferences.edit().putString(SAVED_FINGERPRINT, host.workFingerprint()).apply()
+            host.status.text = host.getString(R.string.status_saved_loaded, theme.title)
         }
     }
 
@@ -2142,9 +2165,14 @@ class MainActivity : AppCompatActivity() {
         sectionHeading(panel, getString(R.string.settings_section_about))
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         panel.addView(label(getString(R.string.settings_about_text, version), 13f, muted = true))
-        panel.addView(button(getString(R.string.action_source_code), outlined = true) {
+        val aboutRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        aboutRow.addView(button(getString(R.string.action_source_code), outlined = true) {
             runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(SOURCE_URL))) }.onFailure { status.text = SOURCE_URL }
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        }, LinearLayout.LayoutParams(-2, -2))
+        aboutRow.addView(button(getString(R.string.menu_report_result), tonal = true) {
+            settingsDialog?.dismiss(); showReportResultDialog()
+        }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        panel.addView(aboutRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         val scroll = NestedScrollView(this).apply { addView(panel) }
         settingsDialog = MaterialAlertDialogBuilder(this).setTitle(R.string.settings_title).setView(scroll)
             .setPositiveButton(R.string.action_done, null)
@@ -2165,8 +2193,120 @@ class MainActivity : AppCompatActivity() {
         parent.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); bottomMargin = dp(10) })
     }
 
+    private fun showReportResultDialog() {
+        val defaults = defaultMappings()
+        val states = apps.associate { it.packageName to appIconState(it, defaults) }
+        val unthemeableCount = states.values.count { it.unthemeable }
+        val themedCount = apps.count { states[it.packageName]?.let { s -> !s.needsIcon && !s.unthemeable } == true }
+        val appVersion = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
+        val packLabel = vm.lastExportedPackLabel.ifBlank { (if (document == null) packData else appliedPack)?.pack?.label.orEmpty() }
+        val exportedCount = vm.lastExportedIconCount.takeIf { it > 0 } ?: document?.iconEntries?.size ?: 0
+
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), dp(8)) }
+        panel.addView(label(getString(R.string.dialog_report_intro), 13f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        val outcomes = DeviceReportFormatter.Outcome.entries
+        val outcomeLabels = listOf(
+            getString(R.string.report_outcome_worked),
+            getString(R.string.report_outcome_force_stop),
+            getString(R.string.report_outcome_missing),
+            getString(R.string.report_outcome_failed),
+        )
+        var selectedOutcome = DeviceReportFormatter.Outcome.WORKED
+        val chips = ChipGroup(this).apply { isSingleSelection = true; isSelectionRequired = true }
+        outcomeLabels.forEachIndexed { idx, text ->
+            val chip = Chip(this).apply {
+                id = View.generateViewId()
+                this.text = text
+                isCheckable = true
+                isChecked = idx == 0
+            }
+            chips.addView(chip)
+        }
+        panel.addView(chips, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val notesInput = editorField(panel, getString(R.string.report_notes_hint), 500, multiline = true)
+        val previewLabel = label("", 12f, muted = true).apply {
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerHighest))
+        }
+        panel.addView(previewLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        fun buildReport(): DeviceReportFormatter.Report = DeviceReportFormatter.Report(
+            outcome = selectedOutcome,
+            manufacturer = Build.MANUFACTURER.orEmpty(),
+            model = Build.MODEL.orEmpty(),
+            buildDisplay = Build.DISPLAY.orEmpty(),
+            androidRelease = Build.VERSION.RELEASE.orEmpty(),
+            sdkInt = Build.VERSION.SDK_INT,
+            appVersion = appVersion,
+            packLabel = packLabel.takeIf { it.isNotBlank() },
+            exportedIcons = exportedCount,
+            installedApps = apps.size,
+            themedApps = themedCount,
+            unthemeableApps = unthemeableCount,
+            notes = notesInput.text.toString(),
+        )
+
+        fun refreshPreview() { previewLabel.text = DeviceReportFormatter.formatPlainText(buildReport()) }
+        for (i in 0 until chips.childCount) {
+            val idx = i
+            chips.getChildAt(i).setOnClickListener { selectedOutcome = outcomes[idx]; refreshPreview() }
+        }
+        watchText(notesInput) { refreshPreview() }
+        refreshPreview()
+
+        val scroll = NestedScrollView(this).apply { addView(panel) }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_report_title)
+            .setView(scroll)
+            .setPositiveButton(R.string.action_share_report) { _, _ ->
+                val text = DeviceReportFormatter.formatPlainText(buildReport())
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.report_share_subject, Build.MODEL.orEmpty()))
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                runCatching { startActivity(Intent.createChooser(share, getString(R.string.dialog_report_title))) }
+                    .onFailure { status.setText(R.string.status_share_unavailable) }
+            }
+            .setNeutralButton(R.string.action_open_github_issue) { _, _ ->
+                val url = DeviceReportFormatter.githubIssueUrl(buildReport())
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    .onFailure {
+                        copyReportToClipboard(DeviceReportFormatter.formatPlainText(buildReport()))
+                    }
+            }
+            .setNegativeButton(R.string.action_copy_report) { _, _ ->
+                copyReportToClipboard(DeviceReportFormatter.formatPlainText(buildReport()))
+            }
+            .show()
+    }
+
+    private fun copyReportToClipboard(text: String) {
+        val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(getString(R.string.dialog_report_title), text))
+        status.setText(R.string.status_report_copied)
+    }
+
     private fun openThemes() {
-        val intent = THEME_PACKAGES.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
+        // On MagicOS, launching PageActivity with CLEAR_TASK recreates PageActivity.onCreate()
+        // and runs PageModel -> ThemeHelper.startScanThemeTask() without needing Force stop.
+        val honorPageIntent = Intent().apply {
+            component = ComponentName(HONOR_THEMES_PACKAGE, "$HONOR_THEMES_PACKAGE.PageActivity")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        }
+        val canLaunchPage = runCatching {
+            if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.resolveActivity(honorPageIntent, PackageManager.ResolveInfoFlags.of(0)) != null
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.resolveActivity(honorPageIntent, 0) != null
+            }
+        }.getOrDefault(false)
+        val intent = if (canLaunchPage) honorPageIntent
+            else THEME_PACKAGES.firstNotNullOfOrNull { packageManager.getLaunchIntentForPackage(it) }
         if (intent == null) MaterialAlertDialogBuilder(this).setTitle(R.string.dialog_open_themes_manual_title)
             .setMessage(R.string.dialog_open_themes_manual_message).setPositiveButton(R.string.action_close, null).show()
         else runCatching { startActivity(intent) }.onFailure { status.setText(R.string.status_open_themes_fallback) }
@@ -2195,7 +2335,7 @@ class MainActivity : AppCompatActivity() {
         json?.keys()?.forEach { pkg ->
             val choice = json.optJSONObject(pkg) ?: return@forEach
             val pack = choice.optString("pack"); val drawable = choice.optString("drawable")
-            if (packs.any { it.packageName == pack } && drawable.isNotBlank()) choices[pkg] = Choice(pack, drawable)
+            if (packs.any { it.packageName == pack } && drawable.isNotBlank()) choices[pkg] = MainViewModel.Choice(pack, drawable)
         }
         val removed = runCatching { JSONArray(preferences.getString("removed:${sessionKey()}", "[]") ?: "[]") }.getOrNull()
         if (removed != null) for (i in 0 until removed.length()) removedPackages.add(removed.optString(i))
@@ -2288,34 +2428,11 @@ class MainActivity : AppCompatActivity() {
             ) }?.forEach { it.delete() }
     }
 
-    /** Pack reads and index construction stay on the shared background worker. */
-    private fun cachePack(data: PackData) {
-        if (loadedPacks[data.pack.packageName] !== data || !suggestionIndexes.containsKey(data.pack.packageName)) {
-            suggestionIndexes[data.pack.packageName] = IconSuggestions(data)
-            iconSearchIndexes[data.pack.packageName] = iconSearchIndex(data)
-        }
-        loadedPacks[data.pack.packageName] = data
-    }
+    private fun cachePack(data: PackData) = vm.cachePack(data)
 
-    /** Each artwork name plus the packages the pack maps to it, normalized once per pack. */
-    private fun iconSearchIndex(data: PackData): Map<String, List<SearchText>> {
-        val mapped = HashMap<String, MutableSet<String>>()
-        data.mappings.forEach { mapping ->
-            val packages = mapped.getOrPut(mapping.drawableName) { linkedSetOf() }
-            if (packages.size < 8) packages += mapping.packageName
-        }
-        return data.drawables.associateWith { name ->
-            val packages = mapped[name]
-            if (packages == null) listOf(SearchText.of(name)) else listOf(SearchText.of(name), SearchText.of(packages.joinToString(" ")))
-        }
-    }
+    private fun failure(message: Int, vararg args: Any) = userFailure(this, message, *args)
 
-    /** A failure whose message is already in the user's language. */
-    private class UserFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
-
-    private fun failure(message: Int, vararg args: Any) = UserFailure(getString(message, *args))
-
-    private fun ensure(condition: Boolean, message: Int, vararg args: Any) { if (!condition) throw failure(message, *args) }
+    private fun ensure(condition: Boolean, message: Int, vararg args: Any) = checkCondition(this, condition, message, *args)
 
     private fun noticeText(notice: Notice): String {
         val a = notice.args
@@ -2349,24 +2466,25 @@ class MainActivity : AppCompatActivity() {
         else -> getString(context, failure.message ?: failure.javaClass.simpleName)
     }
 
-    private fun background(context: Int = R.string.error_operation_failed, block: () -> Unit) {
-        if (worker.isShutdown) return
-        worker.execute {
-            try { block() } catch (failure: Exception) {
-                if (failure !is InterruptedException) ui { setBusy(false, describe(failure, context)) }
-            } catch (_: OutOfMemoryError) {
-                ui { setBusy(false, getString(R.string.status_out_of_memory)) }
-            }
-        }
+    internal fun finishBackgroundFailure(failure: Throwable, context: Int) {
+        setBusy(false, describe(failure, context))
     }
 
-    private fun ui(onDiscard: () -> Unit = {}, block: () -> Unit) {
-        handler.post { if (!isDestroyed && !isFinishing) block() else onDiscard() }
+    internal fun finishBackgroundOom() {
+        setBusy(false, getString(R.string.status_out_of_memory))
+    }
+
+    private fun background(context: Int = R.string.error_operation_failed, block: () -> Unit) {
+        vm.runBackground(context) { _, _ -> block() }
+    }
+
+    private fun ui(onDiscard: () -> Unit = {}, block: MainActivity.() -> Unit) {
+        vm.dispatchUi(onClearedDiscard = onDiscard) { host -> host.block() }
     }
 
     /**
      * Marks an import, export or save until it reports back, so an activity
-     * recreated or restarted while it ran can say it was interrupted.
+     * killed by process death while it ran can say it was interrupted.
      */
     private fun beginTask(kind: String, message: String) {
         taskMarked = true; preferences.edit().putString(RUNNING_TASK, kind).apply()
@@ -2375,7 +2493,10 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBusy(value: Boolean, message: String) {
         if (!value && taskMarked) { taskMarked = false; preferences.edit().remove(RUNNING_TASK).apply() }
-        busy = value; status.text = message; progress.visibility = if (value) View.VISIBLE else View.GONE; updateControls()
+        vm.updateState { it.copy(busy = value, statusMessage = message) }
+        if (::status.isInitialized) status.text = message
+        if (::progress.isInitialized) progress.visibility = if (value) View.VISIBLE else View.GONE
+        updateControls()
     }
 
     private fun updateControls() {
@@ -2396,6 +2517,7 @@ class MainActivity : AppCompatActivity() {
         toolbar.menu.findItem(MENU_REFRESH)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_OPEN)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_SHARE_REQUEST)?.isEnabled = !busy
+        toolbar.menu.findItem(MENU_REPORT)?.isEnabled = !busy
     }
 
     private fun showPage() { if (::pages.isInitialized) pages.forEachIndexed { index, view -> view.visibility = if (index == selectedTab) View.VISIBLE else View.GONE } }
@@ -2516,13 +2638,210 @@ class MainActivity : AppCompatActivity() {
     override fun onPause() { if (ready) { persist(); saveSession() }; super.onPause() }
 
     override fun onDestroy() {
-        ready = false; worker.shutdownNow()
-        thumbnails.close(); document?.let(ThemeEditor::close)
+        ready = false
+        vm.detach(this)
+        thumbnails.close()
         super.onDestroy()
     }
 
     companion object {
-        private val THEME_PACKAGES = listOf("com.hihonor.android.thememanager", "com.huawei.android.thememanager")
+        /** A failure whose message is already in the user's language. */
+        private class UserFailure(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
+
+        private fun userFailure(context: android.content.Context, message: Int, vararg args: Any) =
+            UserFailure(context.getString(message, *args))
+
+        private fun checkCondition(context: android.content.Context, condition: Boolean, message: Int, vararg args: Any) {
+            if (!condition) throw userFailure(context, message, *args)
+        }
+
+        private fun buildExportCandidates(
+            vm: MainViewModel,
+            appCtx: android.content.Context,
+            data: PackData?,
+            assignments: Map<String, MainViewModel.Choice>,
+            exportApps: List<ApplicationTarget>,
+            exportPacks: List<IconPack>,
+            includeAll: Boolean,
+            imported: Boolean,
+            removed: Set<String>,
+        ): List<RenderCandidate> {
+            val selected = linkedMapOf<String, RenderCandidate>()
+            data?.let { source ->
+                ThemeMappingSelector.select(source.mappings, exportApps, includeAll).forEach { selected[it.packageName] = RenderCandidate(source, it) }
+            }
+            val installed = exportApps.mapTo(hashSetOf()) { it.packageName }
+            assignments.forEach { (pkg, choice) ->
+                if (imported || includeAll || pkg in installed) {
+                    val source = vm.loadedPacks[choice.pack]
+                        ?: exportPacks.firstOrNull { it.packageName == choice.pack }?.let { vm.repository.load(it).also(vm::cachePack) }
+                        ?: throw userFailure(appCtx, R.string.error_pack_uninstalled, pkg)
+                    val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
+                    selected[pkg] = RenderCandidate(source, IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, choice.drawable))
+                }
+            }
+            removed.forEach(selected::remove)
+            // Prioritize installed apps and explicit user assignments ahead of uninstalled catalog extras.
+            return selected.values.sortedWith(
+                compareByDescending<RenderCandidate> { it.mapping.packageName in installed || it.mapping.packageName in assignments }
+                    .thenBy { it.mapping.packageName },
+            )
+        }
+
+        private fun encodePngBitmap(appCtx: android.content.Context, bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use { buffer ->
+            checkCondition(appCtx, bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer), R.string.error_icon_encode)
+            buffer.toByteArray()
+        }
+
+        private fun buildFallbackStyleAsset(
+            repository: IconPackRepository,
+            appCtx: android.content.Context,
+            data: PackData?,
+        ): ThemeFallbackStyle? {
+            val style = data?.fallbackStyle?.takeIf { it.hasAssets } ?: return null
+            val packPkg = data.pack.packageName
+            val backgroundPngs = ArrayList<ByteArray>()
+            var firstBackgroundPixels: IntArray? = null
+            for (name in style.backgrounds.take(ThemeDynamicAssets.MAX_BACKGROUNDS)) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
+                try {
+                    val pixels = IntArray(ICON_SIZE * ICON_SIZE).also { bmp.getPixels(it, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) }
+                    if (ThemeDynamicAssets.isBlank(pixels)) continue
+                    val png = encodePngBitmap(appCtx, bmp)
+                    if (png.size <= ThemeArchive.MAX_ICON_BYTES) {
+                        if (firstBackgroundPixels == null) firstBackgroundPixels = pixels
+                        backgroundPngs += png
+                    }
+                } finally { bmp.recycle() }
+            }
+            val maskScale = if (backgroundPngs.isNotEmpty()) style.scale else 1f
+            var maskPng: ByteArray? = null
+            for (name in style.masks) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
+                val src = IntArray(ICON_SIZE * ICON_SIZE).also {
+                    try { bmp.getPixels(it, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) } finally { bmp.recycle() }
+                }
+                val honorPixels = ThemeDynamicAssets.invertAlphaToBlackMask(src, ICON_SIZE, ICON_SIZE, maskScale)
+                if (ThemeDynamicAssets.isBlank(honorPixels)) continue
+                val out = Bitmap.createBitmap(honorPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+                try {
+                    val png = encodePngBitmap(appCtx, out)
+                    if (png.size <= ThemeArchive.MAX_ICON_BYTES) { maskPng = png; break }
+                } finally { out.recycle() }
+            }
+            if (maskPng == null && firstBackgroundPixels != null) {
+                val silhouette = ThemeDynamicAssets.alphaSilhouetteToBlackMask(firstBackgroundPixels, ICON_SIZE, ICON_SIZE, style.scale)
+                if (!ThemeDynamicAssets.isBlank(silhouette)) {
+                    val out = Bitmap.createBitmap(silhouette, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+                    try {
+                        val png = encodePngBitmap(appCtx, out)
+                        if (png.size <= ThemeArchive.MAX_ICON_BYTES) maskPng = png
+                    } finally { out.recycle() }
+                }
+            }
+            var borderPng: ByteArray? = null
+            for (name in style.upons) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                val bmp = repository.renderPackResource(packPkg, name, ICON_SIZE) ?: continue
+                try {
+                    val pixels = IntArray(ICON_SIZE * ICON_SIZE).also { bmp.getPixels(it, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE) }
+                    if (ThemeDynamicAssets.isBlank(pixels)) continue
+                    val png = encodePngBitmap(appCtx, bmp)
+                    if (png.size <= ThemeArchive.MAX_ICON_BYTES) { borderPng = png; break }
+                } finally { bmp.recycle() }
+            }
+            // EMUI/HONOR HwResourcesImpl.getAllBgImage() only loads icon_background*.png
+            // when icon_border.png is present, so supply a visually invisible non-blank border if needed.
+            if (borderPng == null && backgroundPngs.isNotEmpty()) {
+                val borderPixels = ThemeDynamicAssets.minimalInvisibleBorderPixels(ICON_SIZE)
+                val invisible = Bitmap.createBitmap(borderPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+                try { borderPng = encodePngBitmap(appCtx, invisible) } finally { invisible.recycle() }
+            }
+            return ThemeFallbackStyle(maskPng, borderPng, backgroundPngs).takeUnless { it.isEmpty }
+        }
+
+        private fun buildDynamicCalendarAsset(
+            repository: IconPackRepository,
+            appCtx: android.content.Context,
+            data: PackData?,
+            installedPackages: Set<String>,
+            removed: Set<String>,
+            assignments: Map<String, MainViewModel.Choice>,
+        ): ThemeDynamicCalendar? {
+            if (data == null || data.calendarMappings.isEmpty()) return null
+            val calendarPkgs = setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar")
+            if (calendarPkgs.any { it in removed || it in assignments }) return null
+            val chosen = ThemeDynamicAssets.selectCalendarMapping(data.calendarMappings, installedPackages) ?: return null
+            val packPkg = data.pack.packageName
+            // Render all 31 day-of-month icons directly from the icon pack so HONOR's
+            // CalenderDynamicUpdater / DynamicIconDrawer displays the pack's exact artwork
+            // for each day of the month (1..31) without synthetic font overlays.
+            val dayPngs = linkedMapOf<Int, ByteArray>()
+            val fallbackSamples = ArrayList<IntArray>()
+            for (day in 1..31) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                val bmp = repository.renderPackResource(packPkg, chosen.prefix + day, ICON_SIZE) ?: continue
+                val pixels = IntArray(ICON_SIZE * ICON_SIZE)
+                val png = try {
+                    bmp.getPixels(pixels, 0, ICON_SIZE, 0, 0, ICON_SIZE, ICON_SIZE)
+                    if (ThemeDynamicAssets.isBlank(pixels)) null else encodePngBitmap(appCtx, bmp)
+                } finally { bmp.recycle() }
+                if (png != null && png.size <= ThemeArchive.MAX_ICON_BYTES) {
+                    dayPngs[day] = png
+                    if (day in ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS || fallbackSamples.size < ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS.size) {
+                        fallbackSamples += pixels
+                    }
+                }
+            }
+            if (dayPngs.size == 31) return ThemeDynamicCalendar(dayPngs = dayPngs)
+            if (fallbackSamples.size < 4) return null
+            val (bgPixels, dateColorHex) = ThemeDynamicAssets.extractBackgroundAndDateColor(
+                fallbackSamples.take(ThemeDynamicAssets.CALENDAR_SAMPLE_DAYS.size), ICON_SIZE, ICON_SIZE,
+            )
+            // Frameless digit-only calendars reconstruct an all-transparent background; skip them
+            // intentionally so the theme never emits a blank PNG and keeps the pack's static icon.
+            if (ThemeDynamicAssets.isBlank(bgPixels)) return null
+            val out = Bitmap.createBitmap(bgPixels, ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888)
+            return try {
+                val png = encodePngBitmap(appCtx, out)
+                if (png.size <= ThemeArchive.MAX_ICON_BYTES) ThemeDynamicCalendar(backgroundPng = png, dateColorHex = dateColorHex) else null
+            } finally { out.recycle() }
+        }
+
+        private fun isBlankPngBytes(png: ByteArray): Boolean {
+            val bmp = BitmapFactory.decodeByteArray(png, 0, png.size) ?: return false
+            return try {
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                ThemeDynamicAssets.isBlank(pixels)
+            } finally { bmp.recycle() }
+        }
+
+        private fun decodeThemePngBytes(bytes: ByteArray, size: Int): Bitmap? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth !in 1..4096 || bounds.outHeight !in 1..4096) return null
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= size) sample *= 2
+            val options = BitmapFactory.Options().apply { inSampleSize = sample; inPreferredConfig = Bitmap.Config.ARGB_8888 }
+            val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options) ?: return null
+            return if (decoded.width == size && decoded.height == size) decoded else {
+                Bitmap.createScaledBitmap(decoded, size, size, true).also { decoded.recycle() }
+            }
+        }
+
+        /** A 360 × 640 copy of a theme preview for the Saved themes list. */
+        private fun encodeSavedThumbnail(preview: ByteArray): ByteArray? {
+            val decoded = BitmapFactory.decodeByteArray(preview, 0, preview.size, BitmapFactory.Options().apply { inSampleSize = 2 }) ?: return null
+            return try {
+                ByteArrayOutputStream().use { out -> if (decoded.compress(Bitmap.CompressFormat.JPEG, 80, out)) out.toByteArray() else null }
+            } finally { decoded.recycle() }
+        }
+
+        private const val HONOR_THEMES_PACKAGE = "com.hihonor.android.thememanager"
+        private val THEME_PACKAGES = listOf(HONOR_THEMES_PACKAGE, "com.huawei.android.thememanager")
         private const val ICON_SIZE = 192
         private const val RUNNING_TASK = "runningTask"
         private const val PENDING_FINGERPRINT = "pendingFingerprint"
@@ -2551,6 +2870,7 @@ class MainActivity : AppCompatActivity() {
         private const val MENU_OPEN = 206
         private const val MENU_SETTINGS = 207
         private const val MENU_SHARE_REQUEST = 208
+        private const val MENU_REPORT = 210
         private const val SOURCE_URL = "https://github.com/tzii/magic-themer"
         private const val FILTER_ALL = 0
         private const val FILTER_MISSING = 1

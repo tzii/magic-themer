@@ -10,6 +10,7 @@
     <string name="menu_share_request">Condividi richiesta icone</string>
     <string name="menu_open_themes">Apri Temi HONOR</string>
     <string name="menu_how_to_apply">Come applicarlo</string>
+    <string name="menu_report_result">Segnala risultato</string>
     <string name="menu_settings">Impostazioni</string>
 
     <!-- Source card & actions -->
@@ -104,7 +105,7 @@
     <string name="note_style_unmatched">Esporta maschera, sfondi e cornice del pacchetto così HONOR può adattare le app prive di icona dedicata.</string>
     <string name="note_style_unmatched_unavailable">Questo pacchetto non definisce maschere o sfondi di fallback.</string>
     <string name="switch_live_calendar">Icona calendario dinamica</string>
-    <string name="note_live_calendar">Esporta uno sfondo calendario dinamico HONOR e il colore della data per aggiornare il giorno automaticamente.</string>
+    <string name="note_live_calendar">Esporta le icone calendario giornaliere del pacchetto (giorni 1–31) così Calendario HONOR mostra automaticamente la grafica del giorno corrente.</string>
     <string name="note_live_calendar_unavailable">Questo pacchetto non definisce icone calendario dinamiche.</string>
     <string name="action_apply_whole_pack">Applica l\'intero pacchetto al tema</string>
     <string name="action_pack_applied_again">Pacchetto applicato · applica di nuovo</string>
@@ -155,6 +156,18 @@
     <string name="status_out_of_memory">Memoria esaurita. Disattiva Intero pacchetto di icone e riprova.</string>
     <string name="status_no_missing_to_share">Ogni app ha già un\'icona del tema.</string>
     <string name="status_share_unavailable">Nessuna app disponibile per condividere la richiesta di icone.</string>
+    <string name="status_report_copied">Report dispositivo copiato negli appunti.</string>
+    <string name="dialog_report_title">Segnala risultato dispositivo</string>
+    <string name="dialog_report_intro">Nulla viene inviato in automatico. Controlla il report testuale qui sotto, poi condividilo, copialo o apri una segnalazione su GitHub.</string>
+    <string name="report_outcome_worked">Funzionato subito</string>
+    <string name="report_outcome_force_stop">Servito Arresto forzato</string>
+    <string name="report_outcome_missing">Icone mancanti</string>
+    <string name="report_outcome_failed">Non ha funzionato</string>
+    <string name="report_notes_hint">Note facoltative (es. app ignorate o versione MagicOS)</string>
+    <string name="report_share_subject">Report Magic Themer — %1$s</string>
+    <string name="action_share_report">Condividi</string>
+    <string name="action_open_github_issue">GitHub</string>
+    <string name="action_copy_report">Copia</string>
 
     <!-- Export report -->
     <plurals name="report_icons_saved">
@@ -172,6 +185,7 @@
     <string name="report_live_calendar_included">calendario dinamico incluso</string>
     <string name="report_live_calendar_existing_launcher">sfondo calendario dinamico incluso (colori launcher esistenti mantenuti)</string>
     <string name="report_live_calendar_skipped">calendario dinamico non generabile</string>
+    <string name="report_budget_omitted">%1$d icone extra di app non installate omesse per restare nei limiti HONOR</string>
     <string name="report_preview_refreshed">anteprima aggiornata</string>
     <string name="error_enter_theme_name">Inserisci un nome per il tema</string>
 
@@ -194,8 +208,9 @@
     <!-- Dialogs -->
     <string name="dialog_unthemeable_title">HONOR non può personalizzare %1$s</string>
     <string name="dialog_unthemeable_message">Questa build è installata come %1$s, ma le sue risorse icona usano il nome %2$s. Il motore temi di HONOR applica un\'icona solo quando entrambi i nomi coincidono, quindi nessun tema può cambiarla. Una build il cui pacchetto corrisponde alle risorse (qui %2$s) può essere personalizzata.\n\nPuoi comunque scegliere un\'icona: verrà salvata nel tema, ma HONOR mostrerà quella originale dell\'app.</string>
+    <string name="dialog_unthemeable_shortcut_message">Il motore temi di HONOR esclude le app il cui pacchetto o attività di avvio contiene \"shortcut\" o \".cts\" (%1$s), quindi nessun tema può cambiare questa icona.\n\nPuoi comunque scegliere un\'icona: verrà salvata nel tema, ma HONOR mostrerà quella originale dell\'app.</string>
     <string name="dialog_theme_saved_title">Tema salvato</string>
-    <string name="dialog_theme_saved_body">%1$s\n\nSalvalo o copialo in Memoria interna / HONOR / Themes, poi apri Temi HONOR → Io → I miei download → Personalizza → Icone.\n\nSe il tema non appare, tocca Info app, scegli Arresto forzato, poi riapri Temi. Questo ha aggiornato l\'elenco sul Magic V5 testato.</string>
+    <string name="dialog_theme_saved_body">%1$s\n\nSalvalo o copialo in Memoria interna / HONOR / Themes, poi tocca Apri Temi per aggiornare l\'elenco locale e applicare da Io → I miei download → Personalizza → Icone.\n\nSulle versioni precedenti in cui l\'elenco non si aggiorna da solo, tocca Info app → Arresto forzato e riapri Temi.</string>
     <string name="report_verified_details">%1$s\n\nFile: %2$s\n%3$d byte verificati\nSHA-256: %4$s</string>
     <string name="report_name_unavailable">nome non disponibile</string>
     <string name="warning_provider_no_filename">Il provider non ha restituito il nome del file. Verifica che termini con %1$s.</string>
@@ -210,7 +225,7 @@
     <string name="dialog_imported_theme_body">%1$s\n%2$d icone statiche di pacchetti\n\n%3$s</string>
     <string name="imported_theme_default_note">Gli altri moduli del tema e le configurazioni sconosciute vengono preservati al salvataggio di una copia.</string>
     <string name="dialog_guide_title">Come applicare il tema</string>
-    <string name="dialog_guide_message">1. Salva o copia il file esportato in Memoria interna / HONOR / Themes.\n\n2. Apri Temi HONOR → Io → I miei download. Se il tema non appare, tocca Info app, scegli Arresto forzato e poi riapri Temi.\n\n3. Scegli Personalizza → Icone e seleziona il tuo tema. Le voci di menu possono variare per regione.\n\nApplicazione e persistenza delle icone sono confermate sul Magic V5 / MagicOS 10.0.0.168 EU testato. Le nuove esportazioni usano il layout senza sfondo confermato, a meno che tu non scelga uno sfondo (sperimentale: applicando il tema completo viene impostato). Temi può mostrare un vecchio elenco di download finché non viene arrestato e riaperto.\n\nQuando un pacchetto include maschere/sfondi di fallback o calendari dinamici, Magic Themer può esportarli (controlla il risultato sul telefono e disattivali nella scheda Tema se preferisci).\n\nI temi ZIP ordinari importati vengono salvati come nuova copia. Puoi modificare le icone PNG statiche e titolo, autore e descrizione; gli altri moduli restano intatti, così come le anteprime dell\'autore se non attivi Aggiorna immagine di anteprima. Scegliere un pacchetto non modifica un tema importato finché non applichi il pacchetto o assegni un\'icona.\n\nUsa Senza icona per trovare le app scoperte o condividere l\'elenco come richiesta icone per l\'autore del pacchetto.\n\nUsa le esportazioni solo per uso personale; la grafica resta di proprietà dei rispettivi autori.</string>
+    <string name="dialog_guide_message">1. Salva o copia il file esportato in Memoria interna / HONOR / Themes.\n\n2. Tocca Apri Temi da Magic Themer per avviare una scansione locale aggiornata, poi vai su Io → I miei download. (Sulle versioni precedenti in cui l\'elenco non si aggiorna, usa Info app → Arresto forzato e riapri Temi.)\n\n3. Scegli Personalizza → Icone e seleziona il tuo tema. Le voci di menu possono variare per regione.\n\nScoperta automatica senza arresto forzato, copertura su entrambi gli schermi e persistenza al riavvio sono verificate su HONOR Magic V5 (MagicOS 11 EU). Le nuove esportazioni usano il layout senza sfondo confermato, a meno che tu non scelga uno sfondo.\n\nQuando un pacchetto include maschere/sfondi di fallback o calendari dinamici, Magic Themer può esportarli (disattivali nella scheda Tema se preferisci).\n\nI temi ZIP ordinari importati vengono salvati come nuova copia. Puoi modificare le icone PNG statiche e titolo, autore e descrizione; gli altri moduli restano intatti, così come le anteprime dell\'autore se non attivi Aggiorna immagine di anteprima. Scegliere un pacchetto non modifica un tema importato finché non applichi il pacchetto o assegni un\'icona.\n\nUsa Senza icona per trovare le app scoperte o condividere l\'elenco come richiesta icone per l\'autore del pacchetto.\n\nUsa le esportazioni solo per uso personale; la grafica resta di proprietà dei rispettivi autori.</string>
     <string name="dialog_open_themes_manual_title">Apri Temi HONOR manualmente</string>
     <string name="dialog_open_themes_manual_message">Apri l\'app Temi, oppure Impostazioni → Schermata Home e personalizzazione → Temi.</string>
     <string name="dialog_same_title_title">Stesso nome del tema originale</string>
@@ -264,7 +279,7 @@
     <string name="category_weather">Meteo</string>
     <string name="category_travel">Viaggi</string>
     <string name="category_tools">Strumenti e impostazioni</string>
-    <string name="notice_pack_calendar_snapshot">Le icone del calendario possono esportare uno sfondo HONOR dinamico, più un\'istantanea statica per il giorno %1$s.</string>
+    <string name="notice_pack_calendar_snapshot">Le icone del calendario possono esportare le icone giornaliere dinamiche HONOR (giorni 1–31), più un\'istantanea statica per il giorno %1$s.</string>
     <string name="notice_pack_fallback_style">Questo pacchetto definisce sfondi, maschere o ridimensionamenti di riserva per le app senza icona.</string>
     <string name="notice_pack_dynamic_clock">Gli orologi dinamici vengono esportati come immagine statica; le lancette non si aggiornano.</string>
     <string name="notice_pack_skipped_mappings">%1$s associazioni di icone non valide o non supportate sono state ignorate (%2$s identificatori di componente, %3$s nomi di immagine).</string>
@@ -278,14 +293,14 @@
     <string name="notice_pack_no_metadata">Nessun metadato di icone leggibile trovato in %1$s. %2$s</string>
     <string name="notice_theme_not_a_theme">Questo file non è un tema: manca description.xml.</string>
     <string name="notice_theme_no_icons_module">Questo tema non ha un modulo icone (lo ZIP icons senza estensione).</string>
-    <string name="notice_theme_file_too_large">Il file del tema manca o supera 256 MiB.</string>
+    <string name="notice_theme_file_too_large">Il file del tema manca o supera 280 MiB.</string>
     <string name="notice_theme_cannot_open">Impossibile aprire questo tema: %1$s</string>
     <string name="notice_theme_source_changed">Il tema di origine è cambiato; aprilo di nuovo.</string>
     <string name="notice_theme_export_too_large">I dati del tema superano il limite di importazione di 512 MiB; seleziona meno icone o usa anteprime più piccole.</string>
-    <string name="notice_theme_icons_too_large">Le icone generate superano 120 MiB. Disattiva Intero pacchetto di icone.</string>
+    <string name="notice_theme_icons_too_large">Le icone generate superano 220 MiB. Disattiva Intero pacchetto di icone.</string>
     <string name="error_storage_unavailable">Impossibile creare lo spazio di lavoro del tema.</string>
     <string name="error_file_unreadable">Impossibile leggere questo file.</string>
-    <string name="error_theme_too_large">Il tema supera 256 MiB.</string>
+    <string name="error_theme_too_large">Il tema supera 280 MiB.</string>
     <string name="error_pack_uninstalled">Il pacchetto di icone per %1$s non è più installato.</string>
     <string name="error_too_many_apps">Questa selezione supera 20.000 app. Disattiva Intero pacchetto di icone per esportare solo le app installate.</string>
     <string name="error_icon_encode">Impossibile codificare un\'icona.</string>

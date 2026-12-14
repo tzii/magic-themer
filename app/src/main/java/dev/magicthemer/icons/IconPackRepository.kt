@@ -148,6 +148,8 @@ class IconPackRepository(context: Context) {
                 try {
                     return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
                         Canvas(bitmap).drawBitmap(source, null, Rect(0, 0, size, size), Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    }.takeUnless { bitmap ->
+                        isBlankBitmap(bitmap).also { blank -> if (blank) bitmap.recycle() }
                     }
                 } finally {
                     source.recycle()
@@ -157,11 +159,27 @@ class IconPackRepository(context: Context) {
             Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
                 drawable.setBounds(0, 0, size, size)
                 drawable.draw(Canvas(bitmap))
+            }.takeUnless { bitmap ->
+                isBlankBitmap(bitmap).also { blank -> if (blank) bitmap.recycle() }
             }
         } catch (_: Exception) {
             // The caller counts/report these misses rather than exporting a blank icon.
             null
         }
+    }
+
+    private fun isBlankBitmap(bitmap: Bitmap): Boolean {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w <= 0 || h <= 0) return true
+        val row = IntArray(w)
+        for (y in 0 until h) {
+            bitmap.getPixels(row, 0, w, 0, y, w, 1)
+            for (x in 0 until w) {
+                if ((row[x] ushr 24) != 0) return false
+            }
+        }
+        return true
     }
 
     /**

@@ -34,6 +34,7 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo { include = false }
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Without keystore.properties the release APK is left unsigned.
             signingConfig = signingConfigs.findByName("release")
@@ -49,6 +50,14 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    testOptions {
+        unitTests.all {
+            listOf("magicthemer.corpusDir", "magicthemer.corpusOut", "magicthemer.corpusStrict").forEach { prop ->
+                System.getProperty(prop)?.let { value -> it.systemProperty(prop, value) }
+            }
+        }
     }
 }
 

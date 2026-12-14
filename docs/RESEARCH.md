@@ -78,7 +78,7 @@ Some community reports describe a Themes app's private Android/data download dir
 
 ## Build decisions
 
-The scaffold uses the installed SDK 36, Gradle 9.4.0 and AGP 9.1.0. v0.2 uses native Material Components views with Material 3 DayNight styling, AppCompat and RecyclerView, rather than Compose. Material Components 1.13.0 and RecyclerView 1.4.0 are pinned cached dependencies. A Kotlin 2.3.21 buildscript runtime override uses a complete cached compiler after the default compiler download stalled. Google documents this override mechanism; this version combination goes beyond JetBrains' fully tested matrix. The underlying toolchain built v0.1, while v0.2 validation is recorded separately. It is deliberately pinned rather than claiming these are the newest available versions. The official AGP release index listed 9.4.0 during the original research.
+The initial v0.1–v0.2 scaffold used SDK 36, Gradle 9.4.0 and AGP 9.1.0 *(superseded in v0.8.0 by Gradle 9.9.2, AGP 9.5.3, Kotlin 2.4.21, Material Components 1.14.0, and SDK 37; see [docs/FDROID.md](FDROID.md) and [CHANGELOG.md](../CHANGELOG.md))*. v0.2 uses native Material Components views with Material 3 DayNight styling, AppCompat and RecyclerView, rather than Compose. Material Components 1.13.0 and RecyclerView 1.4.0 were pinned cached dependencies in v0.2. A Kotlin 2.3.21 buildscript runtime override used a complete cached compiler after the default compiler download stalled. Google documents this override mechanism; this version combination went beyond JetBrains' fully tested matrix. The underlying toolchain built v0.1, while v0.2 validation was recorded separately. It was deliberately pinned rather than claiming those were the newest available versions. The official AGP release index listed 9.4.0 during the original research.
 
 Relevant build references: [AGP 9.1 compatibility](https://developer.android.com/build/releases/agp-9-1-0-release-notes), [built-in Kotlin](https://developer.android.com/build/migrate-to-built-in-kotlin), [KGP runtime override](https://developer.android.com/build/releases/agp-9-0-0-release-notes#runtime_dependency_on_kotlin_gradle_plugin), [JetBrains tested matrix](https://kotlinlang.org/docs/gradle-configure-project.html), [Android 16 SDK setup](https://developer.android.com/about/versions/16/setup-sdk), [Gradle compatibility](https://docs.gradle.org/9.4.0/userguide/compatibility.html).
 
@@ -128,11 +128,171 @@ Whether that final rename causes the target HONOR Themes build to update its dow
 
 An extra media-scan broadcast was not added as a speculative fix. AOSP's [FileSystemProvider](https://raw.githubusercontent.com/aosp-mirror/platform_frameworks_base/master/core/java/com/android/internal/content/FileSystemProvider.java) already triggers scanning when a writable file descriptor closes. That is source evidence for the standard local provider, not proof of HONOR's implementation or Themes' private indexing behavior. [HONOR's older overseas testing guide](https://developer.honor.com/cn/kitdoc?category=content&docId=mobile1.md&kitId=11106&navigation=guides) documents a Themes app-specific destination, but does not document a normal third-party refresh API; the working user-selected shared folder remains the app's save route.
 
-## Scope after the device test
+## Scope after the October device test
 
-1. `.hnt` listing, v0.5 application on both displays and persistence are confirmed; A also applies icons. Next check fresh-export discovery after v0.6's final rename, compared with manually moving a completed export. `.hwt` remains untested on the phone.
-2. Add compatibility profiles only from working archive evidence; keep the original working theme available for comparison.
-3. Validate full mapped-pack export, drawable.xml alternatives and existing-theme edits on the phone; retain original/input files for comparison.
-4. Implement unmapped-app fallback composition and tint controls as separate verified features.
-5. Research HONOR lock-screen and system component authoring before offering complete theme authoring.
-6. Produce a signed release APK, accessibility/foldable checks and distribution documentation once target-device behavior is established.
+The October 2026 observations above were gathered without ADB access. The section below documents direct on-device inspection of the connected HONOR Magic V5 (`MBH-N49`, EEA build `MBH-N49 11.0.0.136(C430E5R2P1)`, Android 17 / SDK 37, MagicOS 11.0.0), replacing earlier hypotheses with verified loader behavior.
+
+---
+
+# MagicOS 11 ground-truth loader specification
+
+Target device inspected over ADB: **HONOR Magic V5 (`MBH-N49`)**, build `11.0.0.136(C430E5R2P1)` (EEA / oversea), Android 17 (API 37).
+
+Inspected on-device binaries and system themes (analyzed locally out-of-tree; no vendor code or assets are copied into this repository):
+- HONOR Themes: `com.hihonor.android.thememanager` (`HnThemeManager.apk`)
+- HONOR Home / Launcher: `com.hihonor.android.launcher` (`HnLauncher6.apk`)
+- System server theme helper: `HnThemeAssetManager.apk` (`/system/priv-app/HnSystemServer/`)
+- Framework & system services: `framework-magic.jar`, `services-magic.jar`, `framework.jar`, `/system/magic/base/themeframework/theme_resource_map.xml`
+- Built-in system themes: `Crown.hwt`, `Earth.hwt`, `Rebirth.hwt` (`/product_h/region_comm/oversea/themes/`)
+
+## 1. Archive container & validation
+
+Verified in `com.hihonor.android.thememanager.common.l` (`ZipUtil`), `com.hihonor.android.thememanager.common.j` (`ThemeHelper`), and `services-magic.jar` `HwThemeInstaller`:
+
+- **Extensions scanned:** `c.THEME_RES_SUFFIX` (`.hwt` and `.hnt`), matched case-insensitively after NFKC normalization (`j.getThemePaths` → `j.getThemePathsByDir` → `j.getDirThemePaths`).
+- **Outer ZIP limits (`l.listAllZipFiles`, `l.isZipError`, `l.checkDescFileSize`, `HwThemeInstaller`):**
+  - Path traversal check: any entry whose NFKC-normalized name contains `../` (`c.EXCLUDE_ENTRY`) rejects the archive (`l.isLegalZip`).
+  - Outer entry cap: `3,000` entries (`l.listAllZipFiles`, `l.unZipFileToCache` when `z2 == false`, `l.unZipFileToDataSkin`).
+  - Inner `icons` extraction cap: `20,000` entries (`l.unZipFileToCache` when `z2 == true`).
+  - `description.xml` size cap: strictly `< 1,048,576` bytes (1 MiB) (`l.checkDescFileSize`).
+  - Total theme install cap: `HwThemeInstaller.MAX_THEME_SIZE = 314,572,800` bytes (300 MiB).
+- **Required top-level entries (`j.isValidThemeInfo`):**
+  - Standard theme (`subType == 0`, non-preset): MUST contain both `preview` and `icons` (`l.hasEntry(path, "preview")` and `l.hasEntry(path, "icons")`). Wallpaper, fonts, lockscreen, and system UI modules are **not** required.
+  - Standalone icon pack (`subType == 91`): MUST contain both `preview` and `icons`.
+  - Widget (`subType == 90`): `preview` + `theme-widget`.
+  - AOD (`subType == 3`): `preview` + `com.hihonor.aod`.
+- **Preview requirement for Customize → Icons (`ThemeInfo.getAllInstallIconInfo`, `ThemeInfo.getPreviewImage`):**
+  - Icon listing queries DB rows where `spare_two IN (0, 91) OR spare_two IS NULL` and **drops any entry whose cached `preview/` directory has no file matching `preview_icons*`** (`themeInfo.getPreviewImage("icons") == null`).
+  - Standalone `subType == 91` cover lookup (`ThemeInfo.getCoverPath`) uses `preview/icon_small.jpg`; full theme (`subType == 0`) cover lookup uses `preview/cover.jpg` (falling back to `preview/preview_unlock_0.jpg`).
+  - Built-in system themes (`Crown.hwt`, `Earth.hwt`, `Rebirth.hwt`) include `description.xml`, `icons`, `preview/`, `wallpaper/`, `unlock/`, `com.hihonor.android.launcher`, and other module ZIPs.
+
+## 2. `description.xml` schema & version handling
+
+Verified in `com.hihonor.android.thememanager.common.ThemeInfo` (`parseXml`, `setTransition`, `setTransitionOther`), `j.getThemePackageInfoByPath`, `ItemInfo.equals`, and `ResInitHelper.prepareInfoVersion`:
+
+- **Root tag:** Ignored by `ThemeInfo.parseXml` (`XmlPullParser` inspects direct child tag names only). Both `<HwTheme>` and `<HnTheme>` parse identically; built-in MagicOS 11 themes use `<HnTheme>` with `<version>11.0.11</version>` or `11.0.12` and `<screen>FHD</screen>`.
+- **Text length guard:** Any XML text node `> 5,000` characters rejects the entire file (`ThemeInfo.checkTextLength`).
+- **Parsed child elements:**
+  - Core metadata: `title`, `title-cn`, `version`, `designer`, `designerId`, `author`, `screen` (e.g. `FHD`, `WQHD`), `osversion`, `font`, `font-cn`, `briefInfo`.
+  - Subtype / classification: `formatType` (integer: `0` = theme, `3` = AOD, `90` = widget, `91` = icon) and `extra` (JSON object; `extraContentFlag` `"3"` → subType `3`, `"4"` → `90`, `"5"` → `91`, plus localized `zh.title` / `en.title` and `isUsingOriginIcon`).
+  - Icon visibility & previews: `icon-show` (`"false"` hides the theme's icons), `icon-title`, `icon-preview`, `themed_icon_enabled` (`"1"` enables themed-icon SVG mode).
+  - Other optional tags: `type` (`"font"` sets font resource type), `transition`, `restore`, `wallpaper-dark`, `aod-mode-supported`, `screen-supported-type` (`"external"` filtered on inner screens), `unlock-title`, `unlock-preview`, `supportUserCustomization`.
+- **Deduplication identity (`ItemInfo.equals`, `ThemeInfo.equals`):**
+  - Local themes (`serviceId <= 0`) are considered identical iff **`subType`, `title`, and `designer` are all equal**.
+- **Version comparison on re-scan (`j.checkAllThemes`, `ResInitHelper.prepareInfoVersion`):**
+  - Splits `<version>` on `.` and compares up to 3 numeric components (`major.minor.patch`) as integers.
+  - When a scanned `.hnt`/`.hwt` matches an existing DB row by `(subType, title, designer)`:
+    - If `newVersion > oldVersion` (or the old `packagePath` no longer exists on disk), Themes uninstalls the stale cache and re-extracts the archive.
+    - Otherwise, if `checkThemeCacheData(existing)` is true (for non-preset themes, this only checks that the cache folder exists on disk), **Themes skips re-extracting and keeps stale cached previews/metadata**.
+  - **Implication for Magic Themer:** Re-exporting a theme with the same `<title>` and `<designer>` should bump `<version>` (e.g., `12.0.1`, `12.0.2`, … or a monotonically increasing 3-part version) so HONOR Themes refreshes its cache when a user updates a previously exported theme.
+
+## 3. Filename sanitization & `.cache` bug in HONOR Themes
+
+Verified in `ThemeInfo.checkThemeFileName`, `ThemeInfo.getCacheInstalledPath`, `ThemeInfo.sdcardCacheInstallPath`, and observed directly in `/sdcard/HONOR/Themes/.cache/` on the Magic V5:
+
+- For `subType == 0` themes, `ThemeInfo.checkThemeFileName()` takes the filename stem before the first `.` and checks every character against the regex `[0-9a-zA-Z_ \\s]`.
+- If **any** character falls outside ASCII letters, digits, underscores, or spaces — including `-` (hyphen), `(`, `)`, `'`, `&`, `+`, or extra dots — HONOR Themes **replaces `packageName` in memory with `System.currentTimeMillis() + ".hwt"`**.
+- Direct device evidence on Magic V5:
+  - `/sdcard/HONOR/Themes/Enix-edited.hnt` and `Enix Whole 2-edited.hnt` produced `.cache/1795779758322.hwt/` and `.cache/1796484128723.hwt/`.
+  - `installTheme()` extracts previews/metadata to the app-private cache (`/sdcard/Android/data/com.hihonor.android.thememanager/files/Download/HONOR/Themes/.cache/<packageName>/`) and then mirrors them to `/sdcard/HONOR/Themes/.cache/<packageName>/`.
+- **Implication for Magic Themer:** Default suggested filenames should use only `[0-9A-Za-z_ ]` (for example `Enix Whole edited.hnt` instead of `Enix Whole-edited.hnt`, and avoiding parentheses/punctuation) so HONOR Themes never mutates `packageName` to a timestamped `.hwt`.
+
+## 4. Theme discovery & root cause of the force-stop workaround
+
+Verified via exhaustive call-graph audit of `com.hihonor.android.thememanager` (`j.scanAllTheme`, `j.startScanThemeTask`, `j.getScanPath`, `service.ThemeService`, `PageActivity`, `PageModel$onPreload$2`, `LocalMineFragment`, `NewLocalThemeActivity`, `LocalPickIconActivity`, `LocalTypeActivity`, `SettingsPreviewContentProvider`, `BroadcastCenter`):
+
+- **Scanned directories (`j.getScanPath`):**
+  1. App-private downloads: `/sdcard/Android/data/com.hihonor.android.thememanager/files/Download/HONOR/Themes` (plus `DiyTheme/` and `payed/`).
+  2. Public shared storage (`j.externalThemePath`): `/sdcard/HONOR/Themes` (from `j.getStoragePathPrefix()`, property `mscw.system.folderPrefix` defaulting to `HONOR/Themes`).
+  3. System preset theme directories (`j.getDefaultThemePathList()`).
+- **No filesystem watcher:** There is **no `FileObserver`**, no `MediaStore` observer, and no scan on `MEDIA_SCANNER_FINISHED` (`BroadcastCenter.simChangedOrMediaScanFinished` does not call `scanAllTheme`).
+- **Complete list of `j.startScanThemeTask()` triggers** (which enqueues `ThemeService` `ACTION_SCAN_GET_STORAGE_PERMISSION` → `j.scanAllTheme`):
+  1. `PageModel$onPreload$2` — runs during **`PageActivity.onCreate()`** → `PageModel.onModelTask()` → `onInitPreload()`.
+  2. `LocalMineFragment$onView$6` — runs 500 ms after **`LocalMineFragment.onView()`** (initial view creation only — **not** `onResume()` and **not** `onMineTabSelected()`).
+  3. `LocalTypeActivity` / `LocalPickIconActivity` — runs 500 ms after `onCreate()` (manifest-protected by `hihonor.android.permission.HW_SIGNATURE_OR_SYSTEM`; unreachable by third-party apps directly).
+  4. `ThemeManagerApp$onCreate$2$list$4` and `SettingsPreviewContentProvider.call("start_scan_theme")` — **only** if the `.cache` directory does not yet exist.
+  5. `FontManagerActivity`, `WallPaperSetActivity`, `WallPaperSetDetailActivity`, `ThemeManagerActivity`, and `theme/e.java` (after uninstalling a theme).
+- **Why `NewLocalThemeActivity` ("My downloads") and warm resumes missed new exports:**
+  - `NewLocalThemeActivity` never calls `startScanThemeTask()`; it only queries `ThemeManagerProvider` (which is guarded by `com.hihonor.android.thememanager.permission.THEME_PROVIDER_ACCESS`).
+  - When HONOR Themes is already alive in a warm task (`HwThemeManagerActivity` on top), calling `PackageManager.getLaunchIntentForPackage("com.hihonor.android.thememanager")` (or tapping the Themes icon) merely resumes `HwThemeManagerActivity`. Neither `PageActivity.onCreate()` nor `LocalMineFragment.onView()` runs, so **`startScanThemeTask()` never executes**.
+  - Force-stopping killed the warm task/process so the next launch ran `PageActivity.onCreate()` and `LocalMineFragment.onView()`, triggering `startScanThemeTask()`.
+- **Eliminating the force-stop workaround (verified 10/10 on Magic V5):**
+  - `com.hihonor.android.thememanager.PageActivity` is `android:exported="true"` with **no permission requirement** (`launchMode="singleTop"`).
+  - Launching `PageActivity` explicitly with `Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK` clears the warm `HwThemeManagerActivity` task stack and creates a fresh `PageActivity` (and then a fresh `HwThemeManagerActivity` + `LocalMineFragment`), invoking `j.startScanThemeTask()` **without force-stopping or killing the Themes process**. Verified 10/10 consecutive trials in `qa/discovery_test.py` (`2.52s–6.67s` while HONOR Themes stayed on warm PID `4280`).
+  - Note: Magic Themer v0.6's SAF rename staging remains useful to prevent reading a half-written file, even though no `FileObserver` exists.
+
+## 5. Framework icon registration, lookup order, exclusions & aliases
+
+Verified in `framework-magic.jar` (`HwThemeManagerImpl.updateIconCache`, `HwResourcesImpl.loadHnDrawable`, `HwResourcesImpl.getThemeIcon`, `HwResourcesImpl.addIconBackgroundInner`, `ZipResourcesAdapter`, `CubeResourcesAdapter`, `IconBitmapUtils`, `ZipFileCache`), `framework.jar` (`AbsResources`), and `HnLauncher6.apk` (`IconCache`, `LauncherIconManager`, `NewThemeUpdateContentObserver`):
+
+- **Icon cache registration (`HwThemeManagerImpl.updateIconCache`):**
+  - Registers each launcher icon under key `iconResId + "#" + installedPackageName` with `CacheEntry(name = activityName ?: packageName, type = if (activityDeclaresOwnIcon) 1 else 0)`.
+  - **Hard-coded substring exclusions (never registered in `IconCache`, so never themed or masked):**
+    - Any launcher activity (or package name when no activity name is supplied) whose lowercased string contains `"shortcut"` or `".cts"`, except explicit allowlist checks: substring `"vassistant"`, exact equals `com.google.android.apps.wearables.maestro.companion.ui.shortcutactivity`, or exact equals `com.ctsi.cloudmeeting.mobile.ui.splashactivity`.
+- **Lookup guard (`HwResourcesImpl.loadHnDrawable` → `getThemeIcon`):**
+  - Computes key `iconResId + "#" + getThemePackageName(iconResId, null)` (the package name in `resources.arsc`). If it does not match the registered `iconResId + "#" + installedPackageName`, lookup aborts immediately — confirming why repackaged builds with mismatched `resources.arsc` packages (such as DroidDeck's Antutu variant) receive neither a themed icon nor a fallback mask.
+  - Additional framework skips: `checkWhiteListApp` (`sDisThemeIcons` from `hw_launcher_load_icon.xml`, active only for official HONOR themes), `checkWhiteImgFile` (`sDisThemeActivityIcons`), and `isSkipMarketThemeIcon` (`Settings.Secure.iconUpdate == 1`).
+- **Exact icon lookup order inside `/data/themes/<userId>/icons` (`HwResourcesImpl.getThemeIcon`):**
+  1. Adaptive icon directory by activity class: `<activityClassName>/foreground.png` + `<activityClassName>/background.png`
+  2. Adaptive icon directory by package name: `<packageName>/foreground.png` + `<packageName>/background.png`
+  3. Flat activity PNG (only when `CacheEntry.type == 1`, i.e., launcher activity declares its own `android:icon`): `<activityClassName>.png`
+  4. Package alias flat PNG (`getNewPackage(packageName)` via `AbsResources.getTypeMap("app_package")`): `<aliasedPackage>.png`
+  5. Flat package PNG: `<packageName>.png`
+- **Package alias table (`AbsResources`):**
+  - `AbsResources` loads `app_package` from `/system/magic/china/xml/HnResourceMap.json` or `/product_h/region_comm/china/xml/HnResourceMap.json`.
+  - **On EEA / global MagicOS 11 (`MBH-N49`), neither file exists**, so `app_package` alias remapping is `null` at runtime; HONOR system apps must be named by their actual installed package/activity names (e.g., `com.hihonor.calendar`, `com.hihonor.deskclock`, `com.hihonor.contacts`, `com.hihonor.mms`, `com.hihonor.camera`, `com.hihonor.photos`).
+  - `/system/magic/oversea/xml/hn_launcher_componentchange_config.xml` remaps `com.hihonor.himovie` → `com.hihonor.himovie.overseas`.
+
+## 6. Fallback masks, borders, backgrounds & dark mode
+
+Verified in `HwResourcesImpl.addIconBackgroundInner`, `HwResourcesImpl.getAllBgImage`, `ZipResourcesAdapter`, and `IconBitmapUtils.composeIcon`:
+
+- **Legacy single-layer fallback (used by third-party icon themes):**
+  - `icon_mask.png`: alpha-multiplies the source icon (`(srcA * maskA) / 255`); opaque pixels keep, transparent pixels clip (inverse of ADW/Nova `DST_OUT` `<iconmask>`).
+  - `icon_border.png`: drawn on top of the composited icon, **and `sBmpBorder != null` is checked as a prerequisite before `getAllBgImage()` loads any `icon_background*.png`** (`HwResourcesImpl.getAllBgImage`). Omitting `icon_border.png` silently disables `icon_background_0.png`..`N`.
+  - `icon_background_0.png`, `icon_background_1.png`, …: drawn behind the masked icon (randomly/deterministically selected per app).
+- **Modern multi-round-level directories (used by built-in MagicOS 11 themes):**
+  - `icon_masks/{default,round_2,round_3,round_4}.png` + `icon_masks/icons_config.xml`, `icons_backgrounds/` (with `fg_mask.png`), `icon_borders/`, `icon_folders/`, `icon_paths/*.svg`, `folder_paths/*.svg`, `transparent_config.xml`.
+  - When present as ZIP directories (`ZipFileCache.isDir()`), `ZipResourcesAdapter` selects the asset matching the user's chosen icon corner roundness level.
+- **Themed icons toggle (`ThemedIconUtils`, `CubeResourcesAdapter`):**
+  - Controlled by `Settings.Global.themed_icon_enabled == "1"`. When enabled, HONOR Launcher tints monochrome adaptive layers or Cube SVGs; normal icon packs operate with `themed_icon_enabled` off (`"0"` / `"2"`).
+
+## 7. Dynamic icons (calendar & clock)
+
+Verified in `HnLauncher6.apk` (`CalenderDynamicUpdater`, `ClockDynamicUpdater`, `DynamicIconDrawer`) and `HwResourcesImpl.getDrawableForDynamic`:
+
+- All dynamic PNGs are read from `/data/themes/<userId>/icons` at path `dynamic_icons/<packageName>/<iconName>.png`.
+- **Live Calendar (`CalenderDynamicUpdater`, `DynamicIconDrawer`):**
+  - Applies to `com.android.calendar` and `com.hihonor.calendar` (`AllInOneActivity`).
+  - Lookup priority for the background artwork:
+    1. `dynamic_icons/com.android.calendar/ic_calendar_background.png` — preferred **adaptive** path (`mIsAdaptive = true`, passes through `IconBitmapUtils.getDynamicThemedIcon`, preserves adaptive icon masking/roundness on MagicOS 11).
+    2. `dynamic_icons/com.android.calendar/calendar_background.png` — legacy non-adaptive fallback (`mIsAdaptive = false`).
+    3. Per-day sprite fallback (`DynamicIconDrawer.createBitmap`): `calendar<1..31>.png` + `day<1..7>_{ch,en}.png`.
+    4. Static icon from `IconCache` if none of the above exist.
+  - Text colors are loaded from `com.hihonor.android.launcher` (`theme.xml` inside the `com.hihonor.android.launcher` module ZIP):
+    - `calendar_dynamic_date` (day-of-month numeral, `HONOR Sans VF` weight 600)
+    - `calendar_dynamic` (weekday label, `sans-serif` weight 600)
+    - `calendar_dynamic_shadow` (text drop shadow)
+  - **Magic Themer v0.8.0 strategy:** Prefer path #3 — omit `ic_calendar_background.png` and `calendar_background.png` and export the icon pack's exact 31 day-of-month drawables as `dynamic_icons/com.android.calendar/calendar1.png` … `calendar31.png` (without `day<1..7>_{ch,en}.png`, which `DynamicIconDrawer.drawLayer` skips cleanly when absent). `CalenderDynamicUpdater` then displays the pack's authentic artwork and typography for today's day of the month with zero synthetic text collision, zero ghosting, and full support for frameless line-art packs such as Arcticons. Packs with fewer than 31 valid day drawables fall back to reconstructed `ic_calendar_background.png` + `calendar_background.png`.
+- **Live Clock (`ClockDynamicUpdater`):**
+  - Applies to `com.hihonor.deskclock` and `com.android.deskclock` (`AlarmsMainActivity`).
+  - Analog dial mode (`mIsDialStyle = true`, requires at least `dial`, `hour`, and `minute`):
+    - `dynamic_icons/com.hihonor.deskclock/ic_deskclock_background.png` (optional; enables `mIsAdaptive = true`)
+    - `dynamic_icons/com.hihonor.deskclock/ic_deskclock_dial.png`
+    - `dynamic_icons/com.hihonor.deskclock/ic_deskclock_hour.png`
+    - `dynamic_icons/com.hihonor.deskclock/ic_deskclock_minute.png`
+    - `dynamic_icons/com.hihonor.deskclock/ic_deskclock_second.png` (optional second hand)
+  - Digital fallback mode: `dynamic_icons/com.android.deskclock/deskclock_bg.png` (draws time in `R.color.clock_dynamic_icon_color`).
+  - Static fallback: if neither dial assets nor `deskclock_bg.png` exist, falls back to the static icon in `IconCache`.
+
+## 8. On-device logging behavior (`logcat` & xlog)
+
+Observed directly on `MBH-N49` (`11.0.0.136(C430E5R2P1)`):
+- Retail MagicOS 11 ships with `persist.log.tag=S` (AP logging off); `adb logcat` buffers (`main`, `system`, `crash`, `kernel`) report `0 B readable` and emit only an `(HKS)...(HKE)` header until AP logging is explicitly enabled by the user in HONOR's engineering menu.
+- HONOR Themes routes its internal logger (`defpackage.z52` / `HwLog`) through Tencent Mars xlog (`com.tencent.mars.xlog.Log`) into `/sdcard/Android/data/com.hihonor.android.thememanager/files/Log/*.xlog` using ECDH-encrypted blocks (magic `0x07`).
+- Because of this, automated on-device verification of discovery and application relies on observable system state:
+  - Cache extraction in `/sdcard/Android/data/com.hihonor.android.thememanager/files/Download/HONOR/Themes/.cache/<name>/` and `/sdcard/HONOR/Themes/.cache/<name>/`
+  - UI hierarchy verification (`uiautomator dump`) in HONOR Themes → My downloads
+  - Active theme state in `/data/themes/0/` (`description.xml`, `icons` size/mtime, `com.hihonor.android.launcher`)
+  - Pixel/perceptual icon matching against exported PNGs on cover and unfolded display screenshots.
+
