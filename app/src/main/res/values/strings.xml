@@ -231,6 +231,7 @@
         <item quantity="one">You already saved a theme with this name, and HONOR Themes shows only one theme per name. Updating replaces this file once the new one is verified:\n\n%1$s\n\nTo keep it, save a separate theme with a new name.</item>
         <item quantity="other">You already saved a theme with this name, and HONOR Themes shows only one theme per name. Updating replaces these files with one once it is verified:\n\n%1$s\n\nTo keep them, save a separate theme with a new name.</item>
     </plurals>
+    <string name="name_prompt_update_others">The same theme is also in: %1$s. Magic Themer can\'t confirm it made that file, so it won\'t delete it, but HONOR Themes may do so itself when it finds the update. To be sure to keep it, save a separate theme.</string>
     <string name="action_update_theme">Update</string>
     <string name="action_save_separately">Save separately</string>
     <string name="name_prompt_separate_title">Save a separate theme</string>

@@ -1361,7 +1361,7 @@ class MainActivity : AppCompatActivity() {
         val designer = designerInput.text.toString()
         val source = document
         // An unedited copy of an opened theme stays byte-identical, name included.
-        if (source != null && title == source.title.trim() && !hasThemeEdits(source)) { buildTheme(title); return }
+        if (source != null && title == source.title.trim() && !hasThemeEdits(source)) { buildTheme(title, replacing = listOfNotNull(renaming)); return }
         val openedUri = vm.sourceUri.takeIf { source != null }
         setBusy(true, getString(R.string.status_checking_name))
         vm.runBackground(R.string.error_build_failed) { vmRef, appCtx ->
@@ -1647,8 +1647,9 @@ class MainActivity : AppCompatActivity() {
             showCopyTitlePrompt(prompt, getString(R.string.name_prompt_used_message, prompt.title, found.others.joinToString(", ")), ::cancelled) { build(emptyList()) }
             return
         }
+        val othersWarning = if (found.others.isEmpty()) "" else "\n\n" + getString(R.string.name_prompt_update_others, found.others.joinToString(", "))
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.name_prompt_update_title, prompt.title))
-            .setMessage(resources.getQuantityString(R.plurals.name_prompt_update_message, found.own.size, found.own.joinToString("\n") { "• ${it.label}" }))
+            .setMessage(resources.getQuantityString(R.plurals.name_prompt_update_message, found.own.size, found.own.joinToString("\n") { "• ${it.label}" }) + othersWarning)
             .setPositiveButton(R.string.action_update_theme) { _, _ -> build(found.own) }
             .setNeutralButton(R.string.action_save_separately) { _, _ ->
                 showCopyTitlePrompt(prompt, getString(R.string.name_prompt_separate_message), ::cancelled, null)
@@ -1801,7 +1802,8 @@ class MainActivity : AppCompatActivity() {
                 val newName = "${ThemeDynamicAssets.updateFilenameStem(exported.title, exported.version)}.${file.extension}"
                 val renamed = runCatching { DocumentsContract.renameDocument(contentResolver, picked, newName) }.getOrNull()
                 if (renamed != null) destination = renamed
-                val moved = renamed != null && savedDocumentInfo(renamed).first?.equals(oldName, ignoreCase = true) == false
+                // A provider that can't tell the new name still hands back another document after a rename.
+                val moved = renamed != null && (savedDocumentInfo(renamed).first?.let { !it.equals(oldName, ignoreCase = true) } ?: (renamed != picked))
                 if (moved) previousName = oldName
                 else {
                     // Nothing has been written yet, so the earlier file is still intact.
@@ -1847,7 +1849,9 @@ class MainActivity : AppCompatActivity() {
                     if (replacing != null) replaced = if (updating != null) themeCopies.delete(updating)
                         else runCatching { DocumentsContract.deleteDocument(contentResolver, replacing) }.getOrDefault(false)
                     if (replacing != null && !replaced) keptBoth = true
-                    val finalName = if (replaced) folder!!.name else checkNotNull(requestedName)
+                    // An update keeps the free name the folder gave it: taking over the old file's name
+                    // would put a higher version at a path HONOR Themes already knows.
+                    val finalName = if (replaced && updating == null) folder!!.name else checkNotNull(requestedName)
                     destination = DocumentsContract.renameDocument(contentResolver, destination, finalName)
                         ?: throw failure(R.string.error_filename_not_finalized)
                     // A rename may return a different document URI and invalidate the old one.

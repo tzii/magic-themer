@@ -164,6 +164,22 @@ def main():
     assert len(files(ui, DOCUMENTS)) == 3, files(ui, DOCUMENTS)
     print("PASS: an opened theme of ours is updated", flush=True)
 
+    # Going back to the opened theme's own name leaves no edits, but must still rename the file just saved.
+    ui.open_theme_file()
+    ui.open_fixture("QA Other.hnt", "Documents")
+    ui.await_enabled("Save theme copy", timeout=60)
+    rename(ui, "QA Other", "QA Fourth")
+    ui.tap(ui.await_enabled("Save theme copy"))
+    save_as(ui, "QA Other.hnt", folder="HONOR/Themes")
+    ui.await_text("The file name differs from the theme name", contains=True, timeout=90)
+    assert theme(ui, FOLDER, "QA Other.hnt")[0] == "QA Fourth"
+    ui.tap(ui.find("Use file name"))
+    saved(ui, "Theme updated")
+    assert files(ui, FOLDER) == ["QA Other.hnt"], files(ui, FOLDER)
+    assert theme(ui, FOLDER, "QA Other.hnt")[0] == "QA Other"
+    ui.adb("shell", f"rm -f '{FOLDER}/QA Other.hnt'")
+    print("PASS: the file name can restore an opened theme's name", flush=True)
+
     # A theme from elsewhere is never replaced.
     fixture = create()
     ui.adb("push", str(fixture), f"{DOCUMENTS}/QA Base.hnt")
@@ -217,18 +233,38 @@ def main():
     ui.await_text("Themes will be saved straight to", contains=True, timeout=15)
     ui.adb("shell", f"cp '{DOCUMENTS}/QA Update v3.hnt' '{FOLDER}/QA Update (1).hnt'")
     ui.adb("shell", f"cp '{DOCUMENTS}/QA Update v3.hnt' '{FOLDER}/QA Update.hnt'")
+    # The same theme in a file the app didn't make: its bytes differ, its name and designer don't.
+    other = ui.output / "other.hnt"
+    theme(ui, DOCUMENTS, "QA Update v3.hnt")
+    other.write_bytes((ui.output / "pulled.hnt").read_bytes())
+    with zipfile.ZipFile(other, "a") as archive:
+        archive.comment = b"from elsewhere"
+    ui.adb("push", str(other), f"{FOLDER}/QA Other phone.hnt")
+    foreign = theme(ui, FOLDER, "QA Other phone.hnt")
     ui.new_theme()
     ui.await_enabled("Save theme", timeout=120)
     rename(ui, PACK, "QA Update")
     save(ui)
     ui.await_text("Update “QA Update”?", timeout=60)
+    ui.await_text("The same theme is also in: HONOR/Themes/QA Other phone.hnt", contains=True)
     ui.screenshot("update-06-folder.png")
     ui.tap(ui.find("Update"))
     saved(ui, "Theme updated")
-    assert files(ui, FOLDER) == ["QA Update v4.hnt"], files(ui, FOLDER)
+    assert files(ui, FOLDER) == ["QA Other phone.hnt", "QA Update v4.hnt"], files(ui, FOLDER)
+    assert theme(ui, FOLDER, "QA Other phone.hnt") == foreign
+    ui.adb("shell", f"rm -f '{FOLDER}/QA Other phone.hnt'")
     assert not any(name.startswith("QA Update v") for name in files(ui, DOCUMENTS)), files(ui, DOCUMENTS)
     assert theme(ui, FOLDER, "QA Update v4.hnt")[1] > new[1]
     print("PASS: copies collapse into one file in the save folder", flush=True)
+
+    # An earlier file that already has the next name: the new version must not take over its path.
+    ui.adb("shell", f"mv '{FOLDER}/QA Update v4.hnt' '{FOLDER}/QA Update v5.hnt'")
+    save(ui)
+    ui.await_text("Update “QA Update”?", timeout=60)
+    ui.tap(ui.find("Update"))
+    saved(ui, "Theme updated")
+    assert files(ui, FOLDER) == ["QA Update v5 (1).hnt"], files(ui, FOLDER)
+    print("PASS: an update never takes over the old file's path", flush=True)
 
     crashes = ui.adb("logcat", "-d", "-b", "crash")
     assert PACKAGE not in crashes, crashes
