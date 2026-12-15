@@ -7,7 +7,7 @@
 **Turn the Android icon packs you already have into HONOR / MagicOS icon themes.**  
 Free, offline, and open source — no ads, accounts, analytics, or network access.
 
-[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.8.0)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**F-Droid / Reproducible Build**](docs/FDROID.md) · [**GNU GPL v3.0**](LICENSE)
+[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.8.1)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**F-Droid / Reproducible Build**](docs/FDROID.md) · [**GNU GPL v3.0**](LICENSE)
 
 [![CI](https://github.com/tzii/magic-themer/actions/workflows/ci.yml/badge.svg)](https://github.com/tzii/magic-themer/actions/workflows/ci.yml)
 

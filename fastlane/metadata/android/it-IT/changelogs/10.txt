@@ -1,0 +1,4 @@
+- Corretto: un tema aggiornato poteva sparire da Temi HONOR. Ora ogni aggiornamento ha un nuovo nome file e quello vecchio viene rimosso solo dopo la verifica.
+- Un tema per nome: se il nome è già usato puoi scegliere Aggiorna o Salva a parte.
+- Vengono sostituiti solo i file creati da Magic Themer, con un avviso per le copie di altra origine.
+- Hai cambiato solo il nome del file? Usa nome file rinomina anche il tema.
