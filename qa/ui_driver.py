@@ -179,7 +179,7 @@ class Driver:
             target = next((n for n in self.state() if n.get("text") == "Downloads" and n.get("resource-id") == "android:id/title"), None)
             self.tap(target)
 
-    def open_fixture(self, filename):
+    def open_fixture(self, filename, folder="Download"):
         self.await_text("Show roots")
         node = self.find(filename)
         if node is not None:
@@ -190,22 +190,39 @@ class Driver:
         root = next((n for n in self.state() if n.get("text") == "sdk_gphone64_x86_64" and n.get("resource-id") == "android:id/title"), None)
         self.tap(root)
         self.await_text("Files on sdk_gphone64_x86_64")
-        self.tap(self.await_text("Download"))
+        for part in folder.split("/"):
+            self.tap(self.folder_row(part))
+            time.sleep(0.5)
         self.tap(self.reveal(filename))
 
-    def device_download(self):
-        """Device storage → Download. The Downloads root intermittently loses the
+    def folder_row(self, name, timeout=15):
+        """The picker's row for a folder; its filter chips can carry the same label."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            row = next((n for n in self.state() if n.get("text") == name and n.get("resource-id") == "android:id/title"), None)
+            if row is not None:
+                return row
+            time.sleep(0.4)
+        raise AssertionError(f"The picker did not list folder {name!r}")
+
+    def device_download(self, folder="Download"):
+        """Device storage → [folder]. The Downloads root intermittently loses the
         .partial rename back ("Identical paths …; not moving") and fails verification."""
-        nodes = self.state()
-        root = self.find("Show roots", nodes) or self.find("Navigate up", nodes)
-        if root is None:
-            return
+        # Compare with None: an XML element without children is false, so `or` would skip it.
+        deadline = time.monotonic() + 15
+        root = None
+        while root is None:
+            assert time.monotonic() < deadline, "The picker did not offer its storage list"
+            nodes = self.state()
+            root = next((n for n in (self.find("Show roots", nodes), self.find("Navigate up", nodes)) if n is not None), None)
         self.tap(root)
         self.await_text("sdk_gphone64_x86_64")
         device = next((n for n in self.state() if n.get("text") == "sdk_gphone64_x86_64" and n.get("resource-id") == "android:id/title"), None)
         self.tap(device)
         self.await_text("Files on sdk_gphone64_x86_64")
-        self.tap(self.await_text("Download"))
+        for part in folder.split("/"):
+            self.tap(self.folder_row(part))
+            time.sleep(0.5)
         time.sleep(0.5)
 
     def save_document(self, timeout=60):

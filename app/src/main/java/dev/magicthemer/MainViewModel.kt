@@ -42,6 +42,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     data class Choice(val pack: String, val drawable: String)
     data class DocumentResult(val requestCode: Int, val resultCode: Int, val uri: String?)
     data class ReplacePrompt(val treeUri: String, val name: String, val existingUri: String, val folderName: String)
+    /** Asks what to do about [found]; [renaming] is this app's just-saved file that takes the new [title] with it. */
+    data class NamePrompt(val title: String, val found: ThemeCopies.Found, val renaming: ThemeCopies.Copy?)
     private data class PendingUiAction(val onDiscard: () -> Unit, val block: (MainActivity) -> Unit)
 
     val worker: ExecutorService = Executors.newSingleThreadExecutor()
@@ -51,6 +53,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     val exportHistory = ThemeExportHistory(File(application.filesDir, "export-history.tsv"))
     val savedThemes = SavedThemeLibrary(File(application.filesDir, "saved-themes.tsv"))
     val saveFolder = SaveFolder(application, preferences)
+    val themeCopies = ThemeCopies(application, savedThemes, exportHistory, saveFolder)
 
     val themeWorkDir: File
         get() = File(getApplication<Application>().filesDir, "theme-work").apply {
@@ -89,6 +92,13 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     var pendingReport: String = ""
     var pendingPickerName: String? = null
     var pendingReplacePrompt: ReplacePrompt? = null
+    var pendingNamePrompt: NamePrompt? = null
+    /** Files the working export replaces once it is saved and verified, as the user agreed. */
+    var pendingReplacements: List<ThemeCopies.Copy> = emptyList()
+    /** Earlier saves of the working export's theme this app can no longer reach, mentioned after saving. */
+    var unreachableCopies: List<String> = emptyList()
+    /** Where the theme being edited was opened from; its grant lasts only as long as the app's task. */
+    var sourceUri: String? = null
     var wallpaperFile: String? = null
     var wallpaperLabel: String = ""
     var selectedTab: Int = 0

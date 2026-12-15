@@ -40,6 +40,10 @@ class ThemeExportHistory(private val file: File, private val maxRecords: Int = 5
             ?: all.firstOrNull { iconsSha256.isNotEmpty() && it.iconsSha256.equals(iconsSha256, ignoreCase = true) }
     }
 
+    /** True when this app exported exactly this archive. */
+    @Synchronized
+    fun hasArchive(archiveSha256: String): Boolean = readAll().any { it.archiveSha256.equals(archiveSha256, ignoreCase = true) }
+
     private fun readAll(): List<ThemeExportRecord> {
         if (!file.isFile) return emptyList()
         return runCatching {
@@ -117,6 +121,14 @@ class ThemeExportHistory(private val file: File, private val maxRecords: Int = 5
             }
             val suffix = " 2"
             return trimmed.take((maxLength - suffix.length).coerceAtLeast(1)).trimEnd() + suffix
+        }
+
+        /** The first copy title that isn't one of [used] yet, ignoring case as file names do. */
+        fun suggestUnusedTitle(original: String, used: Collection<String>): String {
+            val taken = used.mapTo(hashSetOf()) { it.trim().lowercase(Locale.ROOT) }
+            var title = suggestCopyTitle(original)
+            repeat(taken.size) { if (title.lowercase(Locale.ROOT) in taken) title = suggestCopyTitle(title) }
+            return title
         }
 
         fun hex(bytes: ByteArray): String =

@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "com.tzii.magicthemer"
 FOLDER = "/sdcard/HONOR/Themes"
 NAME = "QA Library.hnt"
+UPDATED = "QA Library v2.hnt"
 
 
 def tap_text(ui, *labels, timeout=20):
@@ -98,21 +99,22 @@ def main():
     assert entries["wallpaper/home_wallpaper_0.jpg"] == entries["wallpaper/unlock_wallpaper_0.jpg"]
     assert b"Magic Themer preview" in entries["preview/preview_icons_0.jpg"][:4096]
 
-    # Saving the same name again asks, then replaces the verified file in place.
+    # Saving the same theme again asks, then replaces the file under a new name: HONOR Themes
+    # deletes a file whose theme gets a higher version without changing its name.
     ui.tap(ui.await_enabled("Save theme"))
-    ui.await_text("Replace the existing file?", timeout=90)
-    ui.screenshot("library-02-replace.png")
-    ui.tap(ui.find("Replace"))
-    ui.await_text("Theme saved", timeout=90)
+    ui.await_text("Update “QA Library”?", timeout=90)
+    ui.screenshot("library-02-update.png")
+    ui.tap(ui.find("Update"))
+    ui.await_text("Theme updated", timeout=90)
     ui.tap(ui.find("Done"))
-    assert folder_files(ui) == [NAME], folder_files(ui)
+    assert folder_files(ui) == [UPDATED], folder_files(ui)
 
     # Saved themes lists it once; Edit again restores the recipe.
     ui.new_theme()
     ui.await_enabled("Save theme", timeout=120)
     open_menu(ui, "Saved themes")
     ui.await_text("saved theme", contains=True, timeout=20)
-    rows = [n for n in ui.state() if n.get("text", "").endswith("· QA Library.hnt · 4 icons")]
+    rows = [n for n in ui.state() if n.get("text", "").endswith(f"· {UPDATED} · 4 icons")]
     assert len(rows) == 1, "Replacing a file must update its Saved themes entry, not add another"
     ui.screenshot("library-03-saved.png")
     ui.tap(ui.await_text("QA Library"))
@@ -128,10 +130,12 @@ def main():
     ui.tap(ui.reveal("Ask every time"))
     ui.await_text("Asks where to save each theme.", timeout=10)
     ui.tap(ui.find("Done"))
+    # The folder grant outlives the setting until the app restarts.
+    ui.start()
+    ui.await_enabled("Save theme", timeout=120)
 
-    # Saving the same name through the picker, which reopens in HONOR/Themes. This DocumentsUI
-    # numbers the copy; pickers that offer to overwrite hand back the existing file instead.
-    # Either way every theme left in the folder must be a complete archive, and the
+    # Saving the same name through the picker, which reopens in HONOR/Themes. The folder grant is
+    # gone, so the earlier file can't be updated and the new version gets its own name. Every theme left in the folder must be a complete archive, and the
     # private safety copy of an overwritten file must be gone.
     ui.tap(ui.await_enabled("Save theme"))
     ui.await_text("Save", timeout=90)
@@ -140,9 +144,10 @@ def main():
         ui.screenshot("library-05-overwrite.png")
         tap_text(ui, "Replace", "Overwrite", "OK")
     ui.await_text("Theme saved", timeout=90)
+    ui.await_text("can no longer reach an earlier save: QA Library v2.hnt", contains=True)
     ui.tap(ui.find("Done"))
     files = folder_files(ui)
-    assert NAME in files and set(files) <= {NAME, "QA Library (1).hnt"}, files
+    assert files == [UPDATED, "QA Library v3.hnt"], files
     for name in files:
         entries = theme_entries(ui, name)
         assert "wallpaper/home_wallpaper_0.jpg" in entries, name

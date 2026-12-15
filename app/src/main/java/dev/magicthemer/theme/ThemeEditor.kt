@@ -182,6 +182,8 @@ object ThemeEditor {
         wallpaper: ByteArray? = null,
         bumpVersion: Boolean = false,
         removedFallbackEntries: Set<String> = emptySet(),
+        /** With [bumpVersion], the newest version of this theme already on the phone; the copy must beat it to show up. */
+        versionFloor: String? = null,
     ) {
         checkText(title, 64, "Theme title", allowBlank = false)
         checkText(designer, 128, "Designer")
@@ -246,11 +248,16 @@ object ThemeEditor {
                 val hasActualEdits = iconChanges || preview != null || iconsPreview != null || wallpaper != null || metadataChanges.isNotEmpty()
                 if (bumpVersion && hasActualEdits && !upgradeMinimalProfile) {
                     val currentVer = metadataText(xml, "version")
-                    if (currentVer.isNotEmpty()) metadataChanges["version"] = ThemeMetadata.bumpVersion(currentVer)
+                    if (currentVer.isNotEmpty() || versionFloor != null) {
+                        metadataChanges["version"] = ThemeMetadata.bumpVersion(ThemeMetadata.newestVersion(listOfNotNull(currentVer, versionFloor)))
+                    }
                 }
                 val newXml = if (upgradeMinimalProfile) {
                     metadataChanges.forEach { (name, value) -> updateMetadata(xml, name, value) }
                     upgradeMetadataProfile(xml, title, designer)
+                    if (bumpVersion && versionFloor != null) {
+                        ThemeMetadata.newestVersion(listOf(ThemeArchive.SCHEMA_VERSION, ThemeMetadata.bumpVersion(versionFloor)))?.let { updateMetadata(xml, "version", it) }
+                    }
                     serializeMetadata(xml)
                 } else ThemeMetadata.patch(originalXml, metadataChanges).also { bytes ->
                     require(bytes.size <= MAX_METADATA_BYTES) { "Edited metadata exceeds 1 MiB." }
@@ -466,6 +473,11 @@ object ThemeEditor {
 
     private fun checkPackage(name: String) {
         require(name.length <= 255 && packagePattern.matches(name)) { "Invalid Android package name." }
+    }
+
+    /** The name, designer and version in a theme's validated `description.xml`. */
+    internal fun identity(description: ByteArray): ThemeIdentity = parseMetadata(description).let { xml ->
+        ThemeIdentity(metadataText(xml, "title"), metadataText(xml, "designer"), metadataText(xml, "version"))
     }
 
     private fun parseMetadata(bytes: ByteArray): Document {

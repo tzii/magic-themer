@@ -3,6 +3,7 @@ package dev.magicthemer.theme
 import dev.magicthemer.icons.CalendarMapping
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -183,9 +184,18 @@ class ThemeDynamicAssetsTest {
         assertEquals("Verticons Icon pack 1", ThemeDynamicAssets.sanitizeHonorFilenameStem("Verticons Icon pack (1)"))
         assertEquals("Magic Theme", ThemeDynamicAssets.sanitizeHonorFilenameStem("---!!!---"))
 
+        assertEquals("Verticons Icon pack v2", ThemeDynamicAssets.updateFilenameStem("Verticons Icon pack", "12.0.2"))
+        assertEquals("Enix v11_0_13", ThemeDynamicAssets.updateFilenameStem("Enix", "11.0.13"))
+        assertEquals("Enix v12_1_3", ThemeDynamicAssets.updateFilenameStem("Enix", "12.1.3"))
+        assertEquals("Enix v1", ThemeDynamicAssets.updateFilenameStem("Enix", ""))
+        listOf("Enix", "enix", "Enix edited", "Enix v2", "Enix v11_0_13").forEach { assertTrue(it, ThemeDynamicAssets.isFilenameStemFor(it, "Enix")) }
+        listOf("Enix new", "Enix v2 new", "Enixv2", "Verticons", "Enix v").forEach { assertFalse(it, ThemeDynamicAssets.isFilenameStemFor(it, "Enix")) }
+
         assertEquals("12.0.1", ThemeMetadata.bumpVersion("12"))
         assertEquals("12.0.2", ThemeMetadata.bumpVersion("12.0.1"))
         assertEquals("11.0.13", ThemeMetadata.bumpVersion("11.0.12"))
         assertEquals("12.0.1", ThemeMetadata.bumpVersion(null))
+        assertEquals("12.0.10", ThemeMetadata.newestVersion(listOf("12", "12.0.9", "12.0.10", "11.9.9", "beta", "")))
+        assertNull(ThemeMetadata.newestVersion(listOf("beta", "")))
     }
 }

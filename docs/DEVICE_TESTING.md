@@ -48,7 +48,7 @@ After one small export works:
 3. Apply that export in HONOR Themes and confirm the manually assigned icon changes. Extra gallery artwork should not appear as fictitious app icons.
 4. Rotate, fold/unfold, switch between light/dark mode and scroll the visual lists. Check readability, selection persistence and that recycled thumbnails never display another app's icon.
 5. Tap **Save theme** with **Whole icon pack** on and fold or unfold the phone while it renders. The export should carry on to the save picker without restarting. Then change an icon, tap **New theme** and check that it asks before discarding the change.
-6. In **Settings → Saving**, tap **Choose folder**. Check that the picker opens at Internal storage › HONOR › Themes and that **Use this folder** works there. Save twice with the same name: the second save should ask, and **Replace** should leave one file that HONOR Themes still lists.
+6. In **Settings → Saving**, tap **Choose folder**. Check that the picker opens at Internal storage › HONOR › Themes and that **Use this folder** works there. Save twice with the same name: the second save should ask, and **Update** should leave one file with a new name (`Name v2.hnt`). Tap **Open Themes** after each save: the theme must still be listed, show the change, and its file must still be in the folder.
 7. In **Theme → Wallpaper**, tap **Choose**. Record whether your pack's bundled wallpapers are listed, then pick one (or a photo) and export. Apply the **whole** theme in HONOR Themes and record whether the home and lock screen wallpapers change, and whether **Customize → Icons** alone leaves the wallpaper alone.
 8. Open **Saved themes**, tap the theme and **Edit again**. The pack, icon choices, name and wallpaper should come back.
 

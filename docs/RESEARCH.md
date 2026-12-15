@@ -185,6 +185,20 @@ Verified in `com.hihonor.android.thememanager.common.ThemeInfo` (`parseXml`, `se
     - If `newVersion > oldVersion` (or the old `packagePath` no longer exists on disk), Themes uninstalls the stale cache and re-extracts the archive.
     - Otherwise, if `checkThemeCacheData(existing)` is true (for non-preset themes, this only checks that the cache folder exists on disk), **Themes skips re-extracting and keeps stale cached previews/metadata**.
   - **Implication for Magic Themer:** Re-exporting a theme with the same `<title>` and `<designer>` should bump `<version>` (e.g., `12.0.1`, `12.0.2`, … or a monotonically increasing 3-part version) so HONOR Themes refreshes its cache when a user updates a previously exported theme.
+- **An update must also change the file name (Magic V5, MagicOS 11, 15 December 2026):** importing a higher version also deletes the old version's file. If the new version was written to that same path, Themes deletes the new file and drops the theme. Observed with throwaway themes, scanning through `PageActivity` after each change:
+
+  | Change to a theme Themes already lists | Result after the scan |
+  | --- | --- |
+  | Higher version, same path | File deleted, theme gone |
+  | Old file deleted, higher version recreated at the same path | File deleted, theme gone |
+  | Higher version, same path, name with `(1)` | File deleted, theme gone |
+  | Higher version at a new path, old file removed | Refreshed |
+  | Higher version at a new path, old file left | Refreshed; Themes deletes the old file itself |
+  | File renamed, then higher version written to the new name (repeated twice) | Refreshed |
+  | Same version, same or new path | Kept |
+  | Different title, same path | Old entry replaced by the new one |
+
+  One exception: a real pair on the same phone kept both files, where the older name contained `(1)`.
 
 ## 3. Filename sanitization & `.cache` bug in HONOR Themes
 
