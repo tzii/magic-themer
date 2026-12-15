@@ -1651,10 +1651,11 @@ class MainActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this).setTitle(getString(R.string.name_prompt_update_title, prompt.title))
             .setMessage(resources.getQuantityString(R.plurals.name_prompt_update_message, found.own.size, found.own.joinToString("\n") { "• ${it.label}" }) + othersWarning)
             .setPositiveButton(R.string.action_update_theme) { _, _ -> build(found.own) }
-            .setNeutralButton(R.string.action_save_separately) { _, _ ->
+            // Stacked buttons put the neutral one last, where a long message can push it out of view.
+            .setNegativeButton(R.string.action_save_separately) { _, _ ->
                 showCopyTitlePrompt(prompt, getString(R.string.name_prompt_separate_message), ::cancelled, null)
             }
-            .setNegativeButton(R.string.action_cancel) { _, _ -> cancelled() }
+            .setNeutralButton(R.string.action_cancel) { _, _ -> cancelled() }
             .setOnCancelListener { cancelled() }
             .show()
     }

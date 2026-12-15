@@ -4,7 +4,6 @@ Emulator only. Needs the debug app and the QA icon pack; clears the app and its 
 from pathlib import Path
 import argparse
 import hashlib
-import time
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -58,7 +57,8 @@ def save_as(ui, name=None, folder="Documents"):
     if name:
         field = next(n for n in ui.state() if n.get("class", "").endswith("EditText"))
         ui.edit(field, name)
-        time.sleep(0.5)
+        # A slow emulator is still typing here; saving now would cut the name short.
+        ui.await_text(name)
     ui.tap(ui.await_text("Save"))
 
 
@@ -246,7 +246,8 @@ def main():
     rename(ui, PACK, "QA Update")
     save(ui)
     ui.await_text("Update “QA Update”?", timeout=60)
-    ui.await_text("The same theme is also in: HONOR/Themes/QA Other phone.hnt", contains=True)
+    ui.await_text("can't confirm it made: HONOR/Themes/QA Other phone.hnt", contains=True)
+    ui.await_text("Save separately")
     ui.screenshot("update-06-folder.png")
     ui.tap(ui.find("Update"))
     saved(ui, "Theme updated")

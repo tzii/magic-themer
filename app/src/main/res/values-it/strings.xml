@@ -235,7 +235,7 @@
         <item quantity="one">Hai già salvato un tema con questo nome e Temi HONOR mostra un solo tema per nome. L\'aggiornamento sostituisce questo file dopo la verifica di quello nuovo:\n\n%1$s\n\nPer conservarlo, salva un tema separato con un nuovo nome.</item>
         <item quantity="other">Hai già salvato un tema con questo nome e Temi HONOR mostra un solo tema per nome. L\'aggiornamento sostituisce questi file con uno solo dopo la verifica:\n\n%1$s\n\nPer conservarli, salva un tema separato con un nuovo nome.</item>
     </plurals>
-    <string name="name_prompt_update_others">Lo stesso tema si trova anche in: %1$s. Magic Themer non può confermare di aver creato quel file, quindi non lo eliminerà, ma Temi HONOR potrebbe farlo da sé quando trova l\'aggiornamento. Per conservarlo di sicuro, salva un tema separato.</string>
+    <string name="name_prompt_update_others">Temi HONOR potrebbe eliminare anche copie che Magic Themer non può confermare di aver creato: %1$s</string>
     <string name="action_update_theme">Aggiorna</string>
     <string name="action_save_separately">Salva a parte</string>
     <string name="name_prompt_separate_title">Salva un tema separato</string>
