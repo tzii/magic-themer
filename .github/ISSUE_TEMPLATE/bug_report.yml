@@ -31,7 +31,7 @@ body:
     attributes:
       label: Magic Themer version
       description: Shown in Settings → About inside the app
-      placeholder: "0.8.0"
+      placeholder: "0.8.1"
     validations:
       required: true
 

@@ -1,0 +1,4 @@
+- Fixed: an updated theme could disappear from HONOR Themes. Updates now always get a new file name, and the old file goes only after the new one is verified.
+- One theme per name: saving under a name you already used offers Update or Save separately.
+- Only files Magic Themer made are replaced. You are warned about copies from elsewhere.
+- Changed only the file name? Use file name renames the theme to match.

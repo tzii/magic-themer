@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.1
 
 - **Fixed: an updated theme could disappear from HONOR Themes.** When a theme gets a higher version without a new file name, HONOR Themes deletes the file during its next scan. In 0.8.0 this could happen after **Replace** in a save folder, or after overwriting a file in the picker. Updates now always get a new file name (`Name v2.hnt`, `Name v3.hnt`, …), and the old file is removed only once the new one is verified. Confirmed on a Magic V5 with MagicOS 11.
 - **One theme per name**: HONOR Themes tells themes apart by name and designer, not by file name. Saving a theme whose name you already used now offers **Update**, which leaves one up-to-date file, or **Save separately**, which suggests an unused name. This also applies to your own themes opened from a file.
