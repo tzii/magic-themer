@@ -139,7 +139,7 @@
     <string name="status_using_original">Verrà usata l\'icona originale dell\'app.</string>
     <string name="status_icon_selected">Icona selezionata per %1$s.</string>
     <string name="status_opening_theme">Apertura e convalida del tema…</string>
-    <string name="status_theme_opened_copy">Tema aperto. Il file originale resta intatto; il salvataggio crea una nuova copia.</string>
+    <string name="status_theme_opened_copy">Tema aperto. Il file originale resta com\'è durante la modifica.</string>
     <string name="status_new_theme">Nuovo tema di icone. Scegli un pacchetto, poi salva.</string>
     <string name="status_preparing_theme">Preparazione del tema…</string>
     <string name="status_rendering_icons">Elaborazione di %1$d / %2$d icone…</string>
@@ -148,6 +148,7 @@
     <string name="status_save_cancelled">Salvataggio annullato. Le tue modifiche sono ancora disponibili.</string>
     <string name="status_picker_unavailable">Impossibile aprire la scelta dei file. Tocca Salva tema per riprovare.</string>
     <string name="status_working_export_unavailable">L\'esportazione temporanea non è disponibile. Salva di nuovo il tema.</string>
+    <string name="status_choose_new_file">Scegli dove salvare il file aggiornato. Quello precedente viene rimosso dopo la verifica del nuovo.</string>
     <string name="status_saving_file">Salvataggio del nuovo file tema…</string>
     <string name="status_verified_save">%1$s Verificato %2$s (%3$d byte).</string>
     <string name="status_saved_file_fallback">file salvato</string>
@@ -228,8 +229,20 @@
     <string name="dialog_guide_message">1. Salva o copia il file esportato in Memoria interna / HONOR / Themes.\n\n2. Tocca Apri Temi da Magic Themer per avviare una scansione locale aggiornata, poi vai su Io → I miei download. (Sulle versioni precedenti in cui l\'elenco non si aggiorna, usa Info app → Arresto forzato e riapri Temi.)\n\n3. Scegli Personalizza → Icone e seleziona il tuo tema. Le voci di menu possono variare per regione.\n\nScoperta automatica senza arresto forzato, copertura su entrambi gli schermi e persistenza al riavvio sono verificate su HONOR Magic V5 (MagicOS 11 EU). Le nuove esportazioni usano il layout senza sfondo confermato, a meno che tu non scelga uno sfondo.\n\nQuando un pacchetto include maschere/sfondi di fallback o calendari dinamici, Magic Themer può esportarli (disattivali nella scheda Tema se preferisci).\n\nI temi ZIP ordinari importati vengono salvati come nuova copia. Puoi modificare le icone PNG statiche e titolo, autore e descrizione; gli altri moduli restano intatti, così come le anteprime dell\'autore se non attivi Aggiorna immagine di anteprima. Scegliere un pacchetto non modifica un tema importato finché non applichi il pacchetto o assegni un\'icona.\n\nUsa Senza icona per trovare le app scoperte o condividere l\'elenco come richiesta icone per l\'autore del pacchetto.\n\nUsa le esportazioni solo per uso personale; la grafica resta di proprietà dei rispettivi autori.</string>
     <string name="dialog_open_themes_manual_title">Apri Temi HONOR manualmente</string>
     <string name="dialog_open_themes_manual_message">Apri l\'app Temi, oppure Impostazioni → Schermata Home e personalizzazione → Temi.</string>
-    <string name="dialog_same_title_title">Stesso nome del tema originale</string>
-    <string name="dialog_same_title_message">Temi HONOR può nascondere una copia modificata se mantiene lo stesso nome interno (%1$s). Vuoi usare un nuovo nome così la copia appare in I miei download?</string>
+    <string name="status_checking_name">Controllo se esiste già una versione di questo tema…</string>
+    <string name="name_prompt_update_title">Aggiornare “%1$s”?</string>
+    <plurals name="name_prompt_update_message">
+        <item quantity="one">Hai già salvato un tema con questo nome e Temi HONOR mostra un solo tema per nome. L\'aggiornamento sostituisce questo file dopo la verifica di quello nuovo:\n\n%1$s\n\nPer conservarlo, salva un tema separato con un nuovo nome.</item>
+        <item quantity="other">Hai già salvato un tema con questo nome e Temi HONOR mostra un solo tema per nome. L\'aggiornamento sostituisce questi file con uno solo dopo la verifica:\n\n%1$s\n\nPer conservarli, salva un tema separato con un nuovo nome.</item>
+    </plurals>
+    <string name="name_prompt_update_others">Temi HONOR potrebbe eliminare anche copie che Magic Themer non può confermare di aver creato: %1$s</string>
+    <string name="action_update_theme">Aggiorna</string>
+    <string name="action_save_separately">Salva a parte</string>
+    <string name="name_prompt_separate_title">Salva un tema separato</string>
+    <string name="name_prompt_separate_message">Scegli il nome che Temi HONOR mostrerà.</string>
+    <string name="name_prompt_used_title">Nome del tema già usato</string>
+    <string name="name_prompt_used_message">Temi HONOR mostra un solo tema per nome e “%1$s” è già usato da: %2$s\n\nMagic Themer non può confermare di aver creato quel tema, quindi non lo eliminerà. Se però mantieni lo stesso nome, Temi HONOR potrebbe eliminare da sé il file precedente quando trova quello nuovo. Usa un nuovo nome per conservarli entrambi.</string>
+    <string name="name_prompt_opened_theme">il tema che hai aperto</string>
     <string name="action_save_new_name">Salva con nuovo nome</string>
     <string name="action_keep_same_name">Mantieni nome</string>
     <string name="action_cancel">Annulla</string>
@@ -373,6 +386,15 @@
     <string name="error_overwrite_restored">Il file che avevi scelto di sovrascrivere è stato ripristinato com\'era.</string>
     <string name="error_overwrite_not_restored">Non è stato possibile ripristinare il file che avevi scelto di sovrascrivere.</string>
     <string name="notice_kept_both">Non è stato possibile sostituire il file precedente, quindi sono stati conservati entrambi.</string>
+    <string name="dialog_theme_updated_title">Tema aggiornato</string>
+    <string name="action_use_file_name">Usa nome file</string>
+    <string name="notice_theme_updated">Temi HONOR mostra questo tema come “%1$s”.</string>
+    <string name="notice_copies_removed">File precedenti rimossi: %1$s</string>
+    <string name="notice_copies_left">Lo stesso tema si trova anche in: %1$s. Temi HONOR ne mostra solo uno, quindi elimina i file che non ti servono.</string>
+    <string name="notice_copies_unreachable">Magic Themer non può più raggiungere un salvataggio precedente: %1$s. Se il file è ancora sul telefono, eliminalo per conservare solo questa versione.</string>
+    <string name="notice_file_name_only">Il nome del file è diverso dal nome del tema. Temi HONOR mostrerà questo tema come “%1$s”.</string>
+    <string name="error_overwrite_same_theme">%1$s contiene un\'altra versione di questo tema. Se il nuovo file mantenesse quel nome, Temi HONOR lo eliminerebbe, quindi non è stato modificato nulla. Salva di nuovo e scegli un nuovo nome per il file.</string>
+    <string name="error_update_changed">%1$s è stato modificato o rimosso nel frattempo, quindi non è stato sostituito. Tocca di nuovo Salva tema.</string>
     <string name="error_replace_incomplete">Il file precedente è stato rimosso, ma il nuovo tema ha mantenuto un nome temporaneo. Rinominalo in %1$s con il gestore file.</string>
     <string name="error_file_unavailable">Questo file non si può più aprire. Potrebbe essere stato spostato o eliminato; usa Apri file tema.</string>
     <string name="sheet_saved_title">Temi salvati</string>

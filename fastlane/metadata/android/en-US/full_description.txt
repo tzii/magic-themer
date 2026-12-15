@@ -9,7 +9,7 @@ Features:
 • Live calendar icon (experimental, opt-in): optionally export HONOR's dynamic calendar background and date color.
 • Smart gap filling: filter by "Needs icon", browse ranked offline suggestions by app name or category, or share the uncovered apps list as an icon request for pack authors.
 • Original icons toggle: see each app's real icon instead of your currently active theme's icon.
-• Non-destructive .hnt editing: open an existing ordinary local theme to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Always saves a new copy.
+• Non-destructive .hnt editing: open an existing ordinary local theme to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Themes from elsewhere are never overwritten; your own can be updated or saved as a separate theme.
 • SHA-256 verified saves so incomplete files never land in HONOR/Themes.
 • Adaptive Material 3 light/dark UI built for phones, foldables, and tablets.
 

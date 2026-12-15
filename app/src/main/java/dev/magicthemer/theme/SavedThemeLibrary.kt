@@ -37,6 +37,10 @@ data class SavedTheme(
     val packVersion: Long?,
     /** Null for an edited copy of an imported theme, which is reopened from its file instead. */
     val recipe: SavedRecipe?,
+    /** With [title], what HONOR Themes identifies the theme by. Empty for edited copies saved by 0.8.0. */
+    val designer: String = recipe?.designer.orEmpty(),
+    /** The verified file's hash, so only an unchanged file is ever replaced. Empty for themes saved by 0.8.0. */
+    val sha256: String = "",
 )
 
 /**
@@ -53,11 +57,14 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
         return lines.drop(1).mapNotNull { runCatching { parse(it) }.getOrNull() }
     }
 
-    /** Adds [theme] first; returns the document URIs no entry refers to any more, so their grants can be released. */
+    /**
+     * Adds [theme] first and drops entries it [replaces]; returns the document URIs
+     * no entry refers to any more, so their grants can be released.
+     */
     @Synchronized
-    fun add(theme: SavedTheme): List<String> {
+    fun add(theme: SavedTheme, replaces: (SavedTheme) -> Boolean = { false }): List<String> {
         val before = all()
-        val after = (listOf(theme) + before.filterNot { it.id == theme.id || it.documentUri == theme.documentUri }).take(maxRecords)
+        val after = (listOf(theme) + before.filterNot { it.id == theme.id || it.documentUri == theme.documentUri || replaces(it) }).take(maxRecords)
         write(after)
         return orphaned(before, after)
     }
@@ -94,7 +101,9 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
 
     companion object {
         private const val HEADER = "magic-themer-saved-themes\t1"
-        private const val FIELDS = 21
+        private const val FIELDS = 23
+        /** 0.8.0 wrote no designer or hash for the file itself. */
+        private const val FIELDS_0_8_0 = 21
 
         internal fun format(theme: SavedTheme): String {
             val recipe = theme.recipe
@@ -108,6 +117,7 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
                 recipe?.choices.orEmpty().joinToString(",") { "${escape(it.packageName)}=${escape(it.pack)};${escape(it.drawable)}" },
                 recipe?.removed.orEmpty().sorted().joinToString(",") { escape(it) },
                 recipe?.wallpaperFile.orEmpty(), recipe?.wallpaperLabel.orEmpty(),
+                theme.designer, theme.sha256,
             )
             check(fields.size == FIELDS)
             return fields.mapIndexed { index, value -> if (index == 17 || index == 18) value else escape(value) }.joinToString("\t")
@@ -115,7 +125,7 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
 
         internal fun parse(line: String): SavedTheme? {
             val parts = line.split('\t')
-            if (parts.size != FIELDS) return null
+            if (parts.size != FIELDS && parts.size != FIELDS_0_8_0) return null
             fun text(index: Int) = unescape(parts[index])
             val id = text(0).takeIf { it.isNotBlank() } ?: return null
             val recipe = if (parts[11] != "1") null else SavedRecipe(
@@ -137,6 +147,8 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
                 id, parts[1].toLongOrNull() ?: 0L, text(2), text(3), text(4), parts[5].toLongOrNull() ?: 0L,
                 parts[6].toIntOrNull() ?: 0, text(7), text(8).takeIf { it.isNotBlank() }, text(9).takeIf { it.isNotBlank() },
                 parts[10].toLongOrNull(), recipe,
+                designer = if (parts.size > 21) text(21) else recipe?.designer.orEmpty(),
+                sha256 = if (parts.size > 22) text(22) else "",
             )
         }
 

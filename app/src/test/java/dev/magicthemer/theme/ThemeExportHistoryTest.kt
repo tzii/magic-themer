@@ -19,6 +19,8 @@ class ThemeExportHistoryTest {
         assertEquals("Enix v3", ThemeExportHistory.suggestCopyTitle("Enix v2"))
         assertEquals("Enix (3)", ThemeExportHistory.suggestCopyTitle("Enix (2)"))
         assertEquals("Icons8 2", ThemeExportHistory.suggestCopyTitle("Icons8"))
+        assertEquals("Enix 4", ThemeExportHistory.suggestUnusedTitle("Enix", listOf("Enix", "enix 2", "Enix 3 ", "Other")))
+        assertEquals("Enix 2", ThemeExportHistory.suggestUnusedTitle("Enix", emptyList()))
         val longTitle = "A".repeat(64)
         val bumped = ThemeExportHistory.suggestCopyTitle(longTitle)
         assertEquals(64, bumped.length)

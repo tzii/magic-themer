@@ -50,6 +50,7 @@ internal object ThemeDynamicAssets {
     private val HEX_COLOR_PATTERN = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
     private val HONOR_DISALLOWED_FILENAME_CHARS = Regex("[^0-9A-Za-z_ ]")
     private val MULTI_SPACE = Regex("\\s+")
+    private val ADDED_FILENAME_ENDING = Regex("edited|v\\d+(?:_\\d+)*", RegexOption.IGNORE_CASE)
     private val PREFERRED_CALENDAR_PACKAGES = listOf(
         "com.hihonor.calendar",
         "com.android.calendar",
@@ -91,6 +92,23 @@ internal object ThemeDynamicAssets {
             .take(maxLength)
             .trim()
         return cleaned.ifBlank { "Magic Theme" }
+    }
+
+    /**
+     * The file name for a newer [version] of a theme HONOR Themes may already list: `Enix v2` for
+     * 12.0.2. Themes removes the old file once it imports a higher version, even when the new one was
+     * written to that same path, so an update must never reuse a name. Versions only rise, so this can't.
+     */
+    fun updateFilenameStem(title: String, version: String): String {
+        val number = version.trim().removePrefix("12.0.").replace(Regex("[^0-9]+"), "_").trim('_')
+        return sanitizeHonorFilenameStem(title) + " v" + number.ifEmpty { "1" }
+    }
+
+    /** True for [title]'s own file name, with or without the endings saves add to it. */
+    fun isFilenameStemFor(stem: String, title: String): Boolean {
+        val offered = sanitizeHonorFilenameStem(title)
+        if (stem.equals(title.trim(), ignoreCase = true) || stem.equals(offered, ignoreCase = true)) return true
+        return stem.startsWith("$offered ", ignoreCase = true) && ADDED_FILENAME_ENDING.matches(stem.substring(offered.length + 1))
     }
 
     /**

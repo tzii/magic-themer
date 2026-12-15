@@ -56,7 +56,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 - **Smart gap filling & icon requests** — **Needs icon** lists uncovered apps, suggests matching icons by name or category, and lets you share the remaining list as a ready-to-send icon request for pack authors.
 - **Original icons toggle** — preview each app's real icon instead of your currently active theme's icon so you can see what a theme actually covers.
 - **Forgiving search** — searches across apps and pack artwork even with typos, split words, or initials.
-- **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Always saves a new copy with HONOR-safe filenames (`[0-9A-Za-z_ ]`) and automatic patch version bumps on same-title re-exports.
+- **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Saves a new copy of themes from elsewhere; for themes you made with Magic Themer, it offers to update them instead. File names are HONOR-safe (`[0-9A-Za-z_ ]`), and updates raise the version so HONOR Themes refreshes.
 - **Config-change resilient exports** — retained `MainViewModel` state keeps active exports, imports, saves, and pending folder-replace prompts alive across folding/unfolding, dark mode, rotation, font scale, and locale changes.
 - **In-app "Report result" (zero telemetry)** — generates a transparent plain-text compatibility report you review and choose to copy, share, or open as a prefilled GitHub issue.
 - **Verified exports & honest limits** — reads saved themes back to verify byte length and SHA-256 checksum; flags builds HONOR cannot theme (renamed `resources.arsc` packages and `shortcut`/`.cts` exclusions).
@@ -84,7 +84,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 
 ### Edit an existing theme
 
-Use **Open .hnt** (or **Open theme file** in the menu). Selecting an icon pack doesn't change an imported theme until you assign icons or tap **Apply whole pack to theme**. Saving always creates a new file; the original is never overwritten.
+Use **Open .hnt** (or **Open theme file** in the menu). Selecting an icon pack doesn't change an imported theme until you assign icons or tap **Apply whole pack to theme**. For themes from elsewhere, saving creates a new file; give it a new theme name to keep both, because HONOR Themes may delete the earlier file when a newer one has the same name. If you made the theme with Magic Themer, saving under the same name asks whether to update it or save a separate theme.
 
 ## Compatibility & limitations
 

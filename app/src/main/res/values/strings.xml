@@ -137,7 +137,7 @@
     <string name="status_using_original">The original app icon will be used.</string>
     <string name="status_icon_selected">Icon selected for %1$s.</string>
     <string name="status_opening_theme">Opening and validating theme…</string>
-    <string name="status_theme_opened_copy">Theme opened. Original file preserved; saving creates a new copy.</string>
+    <string name="status_theme_opened_copy">Theme opened. The original file stays as it is while you edit.</string>
     <string name="status_new_theme">New icon theme. Choose a pack, then save.</string>
     <string name="status_preparing_theme">Preparing theme…</string>
     <string name="status_rendering_icons">Rendering %1$d / %2$d app icons…</string>
@@ -146,6 +146,7 @@
     <string name="status_save_cancelled">Save cancelled. Your edits are still available.</string>
     <string name="status_picker_unavailable">No file picker could be opened. Tap Save theme to try again.</string>
     <string name="status_working_export_unavailable">The working export is unavailable. Save your theme again.</string>
+    <string name="status_choose_new_file">Choose where to save the updated file. The earlier one is removed once the new file is verified.</string>
     <string name="status_saving_file">Saving new theme file…</string>
     <string name="status_verified_save">%1$s Verified %2$s (%3$d bytes).</string>
     <string name="status_saved_file_fallback">saved file</string>
@@ -224,8 +225,20 @@
     <string name="dialog_guide_message">1. Save or copy the exported file to internal storage / HONOR / Themes.\n\n2. Tap Open Themes from Magic Themer to trigger a fresh local scan, then go to Me → My downloads. (On older builds where the list doesn\'t refresh, use App info → Force stop, then reopen Themes.)\n\n3. Choose Customize → Icons and select your theme. Menu labels can vary by region.\n\nAutomatic discovery without force-stop, dual-display icon coverage, and reboot persistence are verified on HONOR Magic V5 (MagicOS 11 EU). New exports use the tested wallpaper-free layout unless you choose a wallpaper (applying the whole theme sets it; applying only Icons leaves your wallpaper alone).\n\nWhen a pack includes fallback masks/backgrounds or dynamic calendars, Magic Themer can export them too (toggle them in the Theme tab if needed).\n\nImported ordinary ZIP themes are saved as a new copy. Static package PNGs and title, designer, and description can be edited; other modules are preserved, and so are an author\'s previews unless you turn on Refresh preview image. Selecting a pack does not alter an imported theme until you apply the pack or assign an icon.\n\nUse Needs icon to find apps without usable artwork, or share the list as an icon request for the pack\'s author.\n\nUse exports personally; artwork remains owned by its creator.</string>
     <string name="dialog_open_themes_manual_title">Open HONOR Themes manually</string>
     <string name="dialog_open_themes_manual_message">Open the Themes app, or Settings → Home screen &amp; personalization → Themes.</string>
-    <string name="dialog_same_title_title">Same theme name as original</string>
-    <string name="dialog_same_title_message">HONOR Themes can hide an edited copy if it keeps the same internal name (%1$s). Use a new name so the copy appears in My downloads?</string>
+    <string name="status_checking_name">Checking for an earlier version of this theme…</string>
+    <string name="name_prompt_update_title">Update “%1$s”?</string>
+    <plurals name="name_prompt_update_message">
+        <item quantity="one">You already saved a theme with this name, and HONOR Themes shows only one theme per name. Updating replaces this file once the new one is verified:\n\n%1$s\n\nTo keep it, save a separate theme with a new name.</item>
+        <item quantity="other">You already saved a theme with this name, and HONOR Themes shows only one theme per name. Updating replaces these files with one once it is verified:\n\n%1$s\n\nTo keep them, save a separate theme with a new name.</item>
+    </plurals>
+    <string name="name_prompt_update_others">HONOR Themes may also delete copies Magic Themer can\'t confirm it made: %1$s</string>
+    <string name="action_update_theme">Update</string>
+    <string name="action_save_separately">Save separately</string>
+    <string name="name_prompt_separate_title">Save a separate theme</string>
+    <string name="name_prompt_separate_message">Choose the name HONOR Themes will show for it.</string>
+    <string name="name_prompt_used_title">Theme name already used</string>
+    <string name="name_prompt_used_message">HONOR Themes shows only one theme per name, and “%1$s” is already used by: %2$s\n\nMagic Themer can\'t confirm it made that theme, so it won\'t delete it. But if you keep the same name, HONOR Themes may delete the earlier file itself when it finds the new one. Use a new name to keep both.</string>
+    <string name="name_prompt_opened_theme">the theme you opened</string>
     <string name="action_save_new_name">Save with new name</string>
     <string name="action_keep_same_name">Keep same name</string>
     <string name="action_cancel">Cancel</string>
@@ -369,6 +382,15 @@
     <string name="error_overwrite_restored">The file you chose to overwrite was put back as it was.</string>
     <string name="error_overwrite_not_restored">The file you chose to overwrite couldn\'t be put back.</string>
     <string name="notice_kept_both">The earlier file couldn\'t be replaced, so both are kept.</string>
+    <string name="dialog_theme_updated_title">Theme updated</string>
+    <string name="action_use_file_name">Use file name</string>
+    <string name="notice_theme_updated">HONOR Themes shows this theme as “%1$s”.</string>
+    <string name="notice_copies_removed">Earlier files removed: %1$s</string>
+    <string name="notice_copies_left">The same theme is also in: %1$s. HONOR Themes shows only one of them, so delete the files you don\'t need.</string>
+    <string name="notice_copies_unreachable">Magic Themer can no longer reach an earlier save: %1$s. If that file is still on your phone, delete it so only this version remains.</string>
+    <string name="notice_file_name_only">The file name differs from the theme name. HONOR Themes will show this theme as “%1$s”.</string>
+    <string name="error_overwrite_same_theme">%1$s holds another version of this theme. HONOR Themes would delete the new file if it kept that name, so nothing was changed. Save again and choose a new file name.</string>
+    <string name="error_update_changed">%1$s changed or was removed in the meantime, so it wasn\'t replaced. Tap Save theme again.</string>
     <string name="error_replace_incomplete">The earlier file was removed, but the new theme kept a temporary name. Rename it to %1$s in your file manager.</string>
     <string name="error_file_unavailable">This file can\'t be opened any more. It may have been moved or deleted; use Open theme file instead.</string>
     <string name="sheet_saved_title">Saved themes</string>

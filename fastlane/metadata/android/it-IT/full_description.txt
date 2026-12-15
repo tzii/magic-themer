@@ -9,7 +9,7 @@ Funzionalità:
 • Icona calendario dinamica (sperimentale, opzionale): esporta sfondo e colore della data per HONOR.
 • Copertura intelligente delle lacune: filtra per "Senza icona", scegli tra suggerimenti offline per nome o categoria, oppure condividi l'elenco come richiesta icone per l'autore del pacchetto.
 • Interruttore Icone originali: mostra l'icona reale di ogni app invece di quella del tema applicato.
-• Modifica non distruttiva di temi .hnt: modifica icone, nome, autore e descrizione di un tema locale preservando sfondi, font e altri moduli. Salva sempre una nuova copia.
+• Modifica non distruttiva di temi .hnt: modifica icone, nome, autore e descrizione di un tema locale preservando sfondi, font e altri moduli. I temi altrui non vengono mai sovrascritti; i tuoi si possono aggiornare o salvare come tema separato.
 • Salvataggi verificati con SHA-256.
 • Interfaccia Material 3 chiara e scura adattiva per telefoni, pieghevoli e tablet.
 

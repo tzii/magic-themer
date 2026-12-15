@@ -91,6 +91,16 @@ internal object ThemeMetadata {
         return "$major.$minor.$patch"
     }
 
+    /** The highest of [versions] by HONOR Themes' rule: up to three dot-separated integers. Null when none is numeric. */
+    fun newestVersion(versions: Iterable<String>): String? = versions
+        .mapNotNull { version -> versionParts(version)?.let { it to version.trim() } }
+        .maxWithOrNull(compareBy({ it.first[0] }, { it.first[1] }, { it.first[2] }))?.second
+
+    private fun versionParts(version: String): List<Int>? {
+        val parts = version.trim().split('.').map { it.toIntOrNull() ?: return null }
+        return List(3) { parts.getOrElse(it) { 0 } }
+    }
+
     private fun escape(value: String): String = buildString {
         value.forEach { append(when (it) { '&' -> "&amp;"; '<' -> "&lt;"; '>' -> "&gt;"; '\r' -> "&#13;"; else -> it.toString() }) }
     }

@@ -41,7 +41,7 @@ def verify(original, saved, repair=False):
         assert after.testzip() is None
         metadata = ET.fromstring(after.read("description.xml"))
         assert metadata.tag == "HwTheme"
-        assert metadata.findtext("version") == "12"
+        assert metadata.findtext("version").split(".")[0] == "12"
         assert metadata.findtext("font") == "Default"
         ignored = {"description.xml", "icons"}
         if repair:

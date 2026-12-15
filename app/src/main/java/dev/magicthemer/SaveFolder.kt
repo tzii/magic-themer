@@ -52,7 +52,8 @@ class SaveFolder(context: Context, private val preferences: SharedPreferences) {
             .forEach { runCatching { DocumentsContract.deleteDocument(resolver, it.first) } }
     }
 
-    private fun files(tree: Uri): List<Pair<Uri, String>> {
+    /** The folder's files with their names; subfolders are left out. */
+    fun files(tree: Uri): List<Pair<Uri, String>> {
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
         val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
             DocumentsContract.Document.COLUMN_MIME_TYPE)

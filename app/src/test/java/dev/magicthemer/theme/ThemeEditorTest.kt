@@ -400,6 +400,9 @@ class ThemeEditorTest {
         val converted = ByteArrayOutputStream().also { ThemeEditor.write(customized, it, customized.title, customized.designer,
             customized.briefInfo, emptyMap(), upgradeMinimalProfile = true) }.toByteArray()
         assertEquals("Simo", xml(unzip(converted).getValue("description.xml")).getElementsByTagName("designer").item(0).textContent)
+        val updated = ByteArrayOutputStream().also { ThemeEditor.write(customized, it, customized.title, customized.designer,
+            customized.briefInfo, emptyMap(), upgradeMinimalProfile = true, bumpVersion = true, versionFloor = "12.0.4") }.toByteArray()
+        assertEquals("12.0.5", xml(unzip(updated).getValue("description.xml")).getElementsByTagName("version").item(0).textContent)
         ThemeEditor.close(customized)
         listOf(old.decodeToString().replace("<HnTheme>", "<HnTheme vendor='custom'>").toByteArray(),
             old.decodeToString().replace("8.0.0", "10.0.0").toByteArray()).forEach { metadata ->
@@ -541,6 +544,26 @@ class ThemeEditorTest {
         assertTrue("com.example.first.png" in inner)
         val patchedVersion = xml(outer.getValue("description.xml")).getElementsByTagName("version").item(0).textContent
         assertEquals("8.0.38", patchedVersion)
+        ThemeEditor.close(document)
+    }
+
+    @Test fun updateBeatsTheNewestVersionAlreadyOnThePhone() {
+        val document = ThemeEditor.open(theme())
+        fun version(floor: String?, title: String = document.title): String = ByteArrayOutputStream().also {
+            ThemeEditor.write(document, it, title, document.designer, "Changed", emptyMap(), bumpVersion = true, versionFloor = floor)
+        }.toByteArray().let { xml(unzip(it).getValue("description.xml")).getElementsByTagName("version").item(0).textContent }
+        assertEquals("8.0.38", version(null))
+        assertEquals("12.0.4", version("12.0.3"))
+        // The saved file is identified without opening it fully.
+        val saved = java.io.File.createTempFile("edited", ".hnt").apply { deleteOnExit() }
+        saved.outputStream().use { ThemeEditor.write(document, it, "Tom & Jerry", "Ann", "Changed", emptyMap(), bumpVersion = true, versionFloor = "12.0.3") }
+        assertEquals(ThemeIdentity("Tom & Jerry", "Ann", "12.0.4"), ThemeFileInfo.read(saved))
+        assertEquals("8.0.38", version("7.9.9", "Another theme"))
+        // Without an edit the copy stays byte-identical, whatever the floor.
+        val untouched = ByteArrayOutputStream().also {
+            ThemeEditor.write(document, it, document.title, document.designer, document.briefInfo, emptyMap(), bumpVersion = true, versionFloor = "12.0.3")
+        }.toByteArray()
+        assertArrayEquals(document.sourceFile.readBytes(), untouched)
         ThemeEditor.close(document)
     }
 

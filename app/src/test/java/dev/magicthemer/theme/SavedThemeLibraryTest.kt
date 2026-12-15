@@ -63,6 +63,29 @@ class SavedThemeLibraryTest {
         assertEquals(emptyList<String>(), library.add(theme("5", uri = "")))
     }
 
+    @Test fun addDropsTheEntriesItReplaces() {
+        val library = SavedThemeLibrary(File(folder.root, "saved.tsv"))
+        listOf("1", "2", "3").forEach { library.add(theme(it)) }
+        val freed = library.add(theme("4")) { it.id == "1" || it.id == "3" }
+        assertEquals(listOf("4", "2"), library.all().map { it.id })
+        assertEquals(setOf("content://docs/1", "content://docs/3"), freed.toSet())
+    }
+
+    @Test fun keepsDesignerAndHashAndReadsEntriesFrom080() {
+        val file = File(folder.root, "saved.tsv")
+        val library = SavedThemeLibrary(file)
+        val recipe = SavedRecipe("Ann", "", wholePack = true, styleUnmatched = false, liveCalendar = false)
+        val saved = theme("a", recipe = recipe).copy(designer = "Bob, Jr", sha256 = "ab".repeat(32))
+        library.add(saved)
+        assertEquals(saved, library.all().single())
+        // 0.8.0 stopped after the wallpaper label.
+        file.writeText(file.readLines().joinToString("\n") { it.split('\t').take(21).joinToString("\t") })
+        val old = library.all().single()
+        assertEquals("Ann", old.designer)
+        assertEquals("", old.sha256)
+        assertEquals(recipe, old.recipe)
+    }
+
     @Test fun ignoresUnknownFilesAndDamagedLines() {
         val file = File(folder.root, "saved.tsv")
         file.writeText("something else\nx\ty\n")

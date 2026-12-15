@@ -26,7 +26,7 @@ def check_new(path, packages, title):
     outer, icons, metadata = read_theme(path)
     assert metadata.findtext("title") == title
     assert metadata.tag == "HwTheme"
-    assert metadata.findtext("version") == "12"
+    assert metadata.findtext("version").split(".")[0] == "12"
     assert metadata.findtext("font") == "Default"
     assert ET.fromstring(outer["unlock/theme.xml"]).tag == "HWTheme"
     assert "preview/preview_unlock_0.jpg" in outer

@@ -15,7 +15,7 @@ Instead of guessing, I audited HONOR Themes / Launcher on my Magic V5 (`MBH-N49`
 - **Tested on 30 real icon packs (6 paid + 24 F-Droid/FOSS):** **30/30 passed, 0 crashes, 185,377 / 185,377 exported PNGs verified 192×192 and non-blank** — including huge packs like Arcticons (prioritizing your installed apps cleanly within HONOR's 20,000-icon archive limit, plus all 31 daily calendar sprites), Cuscon, Lawnicons, Delta, Verticons Pro, Chic, and Enix.
 - **Dual-display post-reboot coverage verified on Magic V5:** **111/111 (100.0%)** on the cover screen and **104/106 (98.1%)** automated (visually 100%) on the unfolded inner screen *after reboot*, with the live calendar rolling over automatically from day `13 → 14`.
 - **Authentic per-day live calendar & unmatched-app styling:** Exports the icon pack's real 31 daily calendar icons (`calendar1.png`–`calendar31.png`) straight into HONOR Calendar so today's date uses the pack's actual artwork and typography (even on frameless packs like Arcticons!), and rejects blank placeholder masks/backgrounds from Blueprint packs.
-- **Real gap-filling & editing:** Toggle **Original icons** to see what's actually covered, pick offline suggestions for missing apps, or edit existing `.hnt` themes non-destructively (always saves a new copy with HONOR-safe filenames).
+- **Real gap-filling & editing:** Toggle **Original icons** to see what's actually covered, pick offline suggestions for missing apps, or edit existing `.hnt` themes non-destructively (themes from elsewhere are never overwritten; your own can be updated).
 - **Fold/unfold & dark-mode safe:** Active exports keep running in a retained `ViewModel` if you fold/unfold or rotate mid-export.
 
 ### Help test on other HONOR phones!
