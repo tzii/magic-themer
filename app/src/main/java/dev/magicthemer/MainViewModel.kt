@@ -6,14 +6,18 @@ import android.os.Handler
 import android.os.Looper
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.lifecycle.AndroidViewModel
+import dev.magicthemer.icons.AiIconPromptFormatter
 import dev.magicthemer.icons.IconPack
 import dev.magicthemer.icons.IconPackRepository
 import dev.magicthemer.icons.IconSuggestions
 import dev.magicthemer.icons.PackData
+import dev.magicthemer.theme.IconImageProcessor
+import dev.magicthemer.theme.SavedChoice
 import dev.magicthemer.theme.SavedThemeLibrary
 import dev.magicthemer.theme.ThemeDocument
 import dev.magicthemer.theme.ThemeEditor
 import dev.magicthemer.theme.ThemeExportHistory
+import dev.magicthemer.ui.CustomIconImage
 import dev.magicthemer.ui.SearchText
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -39,8 +43,51 @@ internal data class MainScreenState(
  * folder-check jobs run via [runBackground] without capturing a [MainActivity] instance.
  */
 internal class MainViewModel(application: Application) : AndroidViewModel(application) {
-    data class Choice(val pack: String, val drawable: String)
-    data class DocumentResult(val requestCode: Int, val resultCode: Int, val uri: String?)
+    data class Choice(val pack: String, val drawable: String) {
+        val isCustomImage: Boolean get() = pack == SavedChoice.CUSTOM_IMAGE_PACK
+
+        companion object {
+            fun customImage(fileName: String) = Choice(SavedChoice.CUSTOM_IMAGE_PACK, fileName)
+        }
+    }
+    data class DocumentResult(
+        val requestCode: Int,
+        val resultCode: Int,
+        val uri: String?,
+        val uris: List<String> = listOfNotNull(uri),
+    )
+    data class PendingAiBatch(val packages: List<String>, val cols: Int, val rows: Int)
+    data class BatchQueueState(
+        val displayName: String,
+        val source: CustomIconImage.PreparedSource,
+        var targetPackage: String?,
+    )
+    sealed interface PendingCustomDialog {
+        data class SingleEditor(
+            val targetPackage: String,
+            val prepared: CustomIconImage.PreparedSource,
+            var options: IconImageProcessor.Options,
+            val allowChangeTarget: Boolean,
+            val packStyle: AiIconPromptFormatter.PackStyleProfile,
+        ) : PendingCustomDialog
+
+        data class BatchGrid(
+            val gridPrepared: CustomIconImage.PreparedSource,
+            val packages: MutableList<String?>,
+            val cols: Int,
+            val rows: Int,
+            var autoAlignCells: Boolean,
+            val checked: BooleanArray,
+            var options: IconImageProcessor.Options,
+            val packStyle: AiIconPromptFormatter.PackStyleProfile,
+        ) : PendingCustomDialog
+
+        data class BatchQueue(
+            val items: List<BatchQueueState>,
+            var options: IconImageProcessor.Options,
+            val packStyle: AiIconPromptFormatter.PackStyleProfile,
+        ) : PendingCustomDialog
+    }
     data class ReplacePrompt(val treeUri: String, val name: String, val existingUri: String, val folderName: String)
     /** Asks what to do about [found]; [renaming] is this app's just-saved file that takes the new [title] with it. */
     data class NamePrompt(val title: String, val found: ThemeCopies.Found, val renaming: ThemeCopies.Copy?)
@@ -67,10 +114,15 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         get() = File(getApplication<Application>().filesDir, "saved-previews").apply {
             if (!isDirectory && !mkdirs()) throw IllegalStateException(getApplication<Application>().getString(R.string.error_storage_unavailable))
         }
+    val customIconsDir: File
+        get() = File(getApplication<Application>().filesDir, "custom-icons").apply {
+            if (!isDirectory && !mkdirs()) throw IllegalStateException(getApplication<Application>().getString(R.string.error_storage_unavailable))
+        }
 
     val loadedPacks = ConcurrentHashMap<String, PackData>()
     val suggestionIndexes = ConcurrentHashMap<String, IconSuggestions>()
     val iconSearchIndexes = ConcurrentHashMap<String, Map<String, List<SearchText>>>()
+    val packStyleCache = ConcurrentHashMap<String, AiIconPromptFormatter.PackStyleProfile>()
     val failedIcons: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     var packs: List<IconPack> = emptyList()
@@ -105,6 +157,13 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     var appFilter: Int = 0
     var originalIcons: Boolean = false
     var deferredDocumentResult: DocumentResult? = null
+    var pendingCustomIconPackage: String? = null
+    var pendingSharedImageUri: String? = null
+    var pendingSharedImageUris: List<String> = emptyList()
+    var lastAiTargetPackage: String? = null
+    var lastAiBatch: PendingAiBatch? = null
+    var lastAiShareMode: String = ""
+    var pendingCustomDialog: PendingCustomDialog? = null
     var lastExportedIconCount: Int = 0
     var lastExportedPackLabel: String = ""
 

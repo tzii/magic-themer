@@ -222,7 +222,7 @@
     <string name="dialog_imported_theme_body">%1$s\n%2$d static package icons\n\n%3$s</string>
     <string name="imported_theme_default_note">Other theme modules and unknown configuration are preserved when saving a copy.</string>
     <string name="dialog_guide_title">Apply your theme</string>
-    <string name="dialog_guide_message">1. Save or copy the exported file to internal storage / HONOR / Themes.\n\n2. Tap Open Themes from Magic Themer to trigger a fresh local scan, then go to Me → My downloads. (On older builds where the list doesn\'t refresh, use App info → Force stop, then reopen Themes.)\n\n3. Choose Customize → Icons and select your theme. Menu labels can vary by region.\n\nAutomatic discovery without force-stop, dual-display icon coverage, and reboot persistence are verified on HONOR Magic V5 (MagicOS 11 EU). New exports use the tested wallpaper-free layout unless you choose a wallpaper (applying the whole theme sets it; applying only Icons leaves your wallpaper alone).\n\nWhen a pack includes fallback masks/backgrounds or dynamic calendars, Magic Themer can export them too (toggle them in the Theme tab if needed).\n\nImported ordinary ZIP themes are saved as a new copy. Static package PNGs and title, designer, and description can be edited; other modules are preserved, and so are an author\'s previews unless you turn on Refresh preview image. Selecting a pack does not alter an imported theme until you apply the pack or assign an icon.\n\nUse Needs icon to find apps without usable artwork, or share the list as an icon request for the pack\'s author.\n\nUse exports personally; artwork remains owned by its creator.</string>
+    <string name="dialog_guide_message">1. Save or copy the exported file to internal storage / HONOR / Themes.\n\n2. Tap Open Themes from Magic Themer to trigger a fresh local scan, then go to Me → My downloads. (On older builds where the list doesn\'t refresh, use App info → Force stop, then reopen Themes.)\n\n3. Choose Customize → Icons and select your theme. Menu labels can vary by region.\n\nAutomatic discovery without force-stop, dual-display icon coverage, and reboot persistence are verified on HONOR Magic V5 (MagicOS 11 EU). New exports use the tested wallpaper-free layout unless you choose a wallpaper (applying the whole theme sets it; applying only Icons leaves your wallpaper alone).\n\nWhen a pack includes fallback masks/backgrounds or dynamic calendars, Magic Themer can export them too (toggle them in the Theme tab if needed).\n\nImported ordinary ZIP themes are saved as a new copy. Static package PNGs and title, designer, and description can be edited; other modules are preserved, and so are an author\'s previews unless you turn on Refresh preview image. Selecting a pack does not alter an imported theme until you apply the pack or assign an icon.\n\nUse Needs icon to find apps without usable artwork, or share the list as an icon request for the pack\'s author. You can also tap any app to pick an individual image (with quick shape, fit, size and background cleanup) or share a style reference sheet and ready-made prompt to an AI assistant.\n\nUse exports personally; artwork remains owned by its creator.</string>
     <string name="dialog_open_themes_manual_title">Open HONOR Themes manually</string>
     <string name="dialog_open_themes_manual_message">Open the Themes app, or Settings → Home screen &amp; personalization → Themes.</string>
     <string name="status_checking_name">Checking for an earlier version of this theme…</string>
@@ -421,4 +421,91 @@
         <item quantity="one">%1$d icon</item>
         <item quantity="other">%1$d icons</item>
     </plurals>
+
+    <!-- Custom icon images & AI assistant share -->
+    <string name="share_receive_icon_label">Use as app icon</string>
+    <string name="status_customized_image">Customized · image</string>
+    <string name="action_pick_image">Pick image</string>
+    <string name="action_ask_ai">Ask AI</string>
+    <string name="action_use_icon">Use icon</string>
+    <string name="action_pick_another">Pick another</string>
+    <string name="action_change_app">Change app</string>
+    <string name="action_share_to_ai">Share to AI</string>
+    <string name="action_copy_prompt">Copy prompt</string>
+    <string name="sheet_choose_app_for_image_title">Choose an app</string>
+    <string name="sheet_choose_app_for_image_subtitle">Use this image as the icon for…</string>
+    <string name="status_loading_custom_icon">Preparing image…</string>
+    <string name="status_saving_custom_icon">Saving custom icon…</string>
+    <string name="status_custom_icon_selected">Custom image selected for %1$s.</string>
+    <string name="error_custom_icon_failed">Couldn\'t prepare the icon image: %1$s</string>
+    <string name="error_custom_icon_unreadable">This image can\'t be read.</string>
+    <string name="error_custom_icon_blank">The resulting icon is completely transparent. Turn off Remove solid background or pick another image.</string>
+    <string name="custom_icon_preview_strip_label">On your home screen</string>
+    <string name="custom_icon_shape_label">Shape</string>
+    <string name="custom_icon_shape_original">Original</string>
+    <string name="custom_icon_shape_rounded">Rounded</string>
+    <string name="custom_icon_shape_circle">Circle</string>
+    <string name="custom_icon_fit_label">Fit</string>
+    <string name="custom_icon_fit_fill">Fill</string>
+    <string name="custom_icon_fit_fit">Fit</string>
+    <string name="custom_icon_remove_background">Remove solid background</string>
+    <string name="custom_icon_size_label">Size · %1$d%%</string>
+    <string name="status_preparing_ai_prompt">Building style reference sheet…</string>
+    <string name="error_ai_prompt_failed">Couldn\'t prepare the AI prompt: %1$s</string>
+    <string name="dialog_ai_prompt_title">Ask AI · %1$s</string>
+    <string name="ai_prompt_intro">Shares a reference sheet matching %1$s along with a ready-made prompt for Gemini, ChatGPT, or another AI app.</string>
+    <string name="ai_prompt_intro_generic">Shares the original app icon along with a ready-made prompt for Gemini, ChatGPT, or another AI app.</string>
+    <string name="ai_prompt_preview_description">Generated icon style reference sheet</string>
+    <string name="ai_prompt_field_hint">Prompt (editable)</string>
+    <string name="ai_prompt_tip">Sharing copies the prompt to your clipboard too, in case an AI app only accepts the image. When it returns an icon, share that image back to Magic Themer.</string>
+    <string name="ai_prompt_clipboard_label">AI icon prompt</string>
+    <string name="ai_share_subject">Create %1$s icon</string>
+    <string name="status_ai_prompt_copied_and_shared">Prompt copied to clipboard. Choose an AI app to share the reference sheet.</string>
+    <string name="status_ai_prompt_copied">Prompt copied to clipboard.</string>
+
+    <!-- Bulk icon workflows -->
+    <string name="menu_batch_ai">Ask AI (batch grid)</string>
+    <string name="menu_import_ai_grid">Import AI grid</string>
+    <string name="menu_import_images">Import images</string>
+    <string name="custom_icon_trim_padding">Trim empty padding</string>
+    <string name="custom_icon_auto_matched">Auto-matched to %1$s (%2$d%%)</string>
+    <string name="action_match_pack">Match pack</string>
+    <string name="action_ask_ai_batch">Ask AI (batch)</string>
+    <string name="action_import_images">Import images</string>
+    <string name="action_import_ai_grid">Import AI grid</string>
+    <string name="action_use_and_next">Use &amp; next</string>
+    <string name="action_reset_style">Reset style</string>
+    <string name="action_build_prompt">Build prompt</string>
+    <string name="action_use_as_single_icon">Use as single</string>
+    <string name="action_clear">Clear</string>
+    <plurals name="action_apply_n_icons">
+        <item quantity="one">Apply %1$d icon</item>
+        <item quantity="other">Apply %1$d icons</item>
+    </plurals>
+    <string name="custom_icon_preset_default_name">this theme</string>
+    <string name="custom_icon_preset_active">Using saved style for %1$s</string>
+    <string name="dialog_batch_ai_picker_title">Ask AI in bulk</string>
+    <string name="batch_ai_picker_intro">Pick apps to generate together in one image grid. 2×2 gives sharper detail; 3×3 covers more apps per prompt.</string>
+    <string name="batch_ai_grid_2x2">2×2 (up to 4)</string>
+    <string name="batch_ai_grid_3x3">3×3 (up to 9)</string>
+    <string name="batch_ai_selected_count">%1$d of %2$d selected</string>
+    <string name="batch_ai_select_first">Select first</string>
+    <string name="dialog_batch_ai_prompt_title">Ask AI · %1$d apps</string>
+    <string name="batch_ai_prompt_intro">Shares a numbered %2$d×%3$d grid for %1$d apps with style samples from %4$s, plus a ready-made prompt.</string>
+    <string name="batch_ai_prompt_intro_generic">Shares a numbered %2$d×%3$d grid for %1$d apps with their original icons, plus a ready-made prompt.</string>
+    <string name="batch_ai_prompt_tip">When the AI returns the grid image, share it back to Magic Themer (or tap Import AI grid) to slice and apply every icon at once.</string>
+    <string name="batch_ai_share_subject">Create %1$d app icons grid</string>
+    <string name="status_slicing_ai_grid">Loading AI grid image…</string>
+    <string name="dialog_batch_grid_title">Review AI grid</string>
+    <string name="batch_grid_intro">%1$d apps sliced from a %2$d×%3$d grid. Tap an app name to reassign.</string>
+    <string name="batch_grid_auto_align">Auto-align cells</string>
+    <plurals name="status_batch_icons_applied">
+        <item quantity="one">Applied %1$d custom icon.</item>
+        <item quantity="other">Applied %1$d custom icons.</item>
+    </plurals>
+    <string name="status_batch_icons_applied_skipped">Applied %1$d custom icons (%2$d blank skipped).</string>
+    <string name="status_loading_batch_images">Loading %1$d images…</string>
+    <string name="dialog_batch_queue_title">Import icons</string>
+    <string name="batch_queue_summary">%1$d images · %2$d matched to apps</string>
+    <string name="batch_queue_tap_to_pick">Tap to pick app</string>
 </resources>

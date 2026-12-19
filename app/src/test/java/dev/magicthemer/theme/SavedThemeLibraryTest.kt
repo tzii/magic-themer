@@ -102,4 +102,26 @@ class SavedThemeLibraryTest {
         }
         assertEquals("%4", SavedThemeLibrary.unescape("%4"))
     }
+
+    @Test fun customImageChoiceRoundTripsAndTracksReferences() {
+        val custom = SavedChoice.customImage("com.example.bank", "0123456789abcdef01234567.png")
+        assertTrue(custom.isCustomImage)
+        val packChoice = SavedChoice("com.example.mail", "com.example.pack", "ic_mail")
+        assertEquals(false, packChoice.isCustomImage)
+        val recipe = SavedRecipe(
+            designer = "Ann", briefInfo = "",
+            wholePack = false, styleUnmatched = false, liveCalendar = false,
+            choices = listOf(custom, packChoice),
+        )
+        val library = SavedThemeLibrary(File(folder.root, "saved.tsv"))
+        val saved = theme("c", recipe = recipe).copy(packPackage = null, packLabel = null, packVersion = null)
+        library.add(saved)
+        val loaded = library.all().single()
+        assertEquals(saved, loaded)
+        assertTrue(loaded.recipe!!.choices.first().isCustomImage)
+        assertEquals(setOf("0123456789abcdef01234567.png"), library.referencedCustomIcons())
+        // Null-recipe entries must be ignored safely.
+        library.add(theme("copy-no-recipe", uri = "content://docs/copy", recipe = null))
+        assertEquals(setOf("0123456789abcdef01234567.png"), library.referencedCustomIcons())
+    }
 }

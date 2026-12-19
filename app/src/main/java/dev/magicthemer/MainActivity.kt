@@ -33,6 +33,7 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -41,6 +42,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDialog
 import androidx.coordinatorlayout.widget.CoordinatorLayout
+import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -60,11 +62,14 @@ import com.google.android.material.color.MaterialColors
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.progressindicator.LinearProgressIndicator
+import com.google.android.material.slider.Slider
 import com.google.android.material.tabs.TabLayout
 import com.google.android.material.textfield.MaterialAutoCompleteTextView
 import com.google.android.material.textfield.TextInputEditText
 import com.google.android.material.textfield.TextInputLayout
+import dev.magicthemer.icons.AiIconPromptFormatter
 import dev.magicthemer.icons.AppCategory
+import dev.magicthemer.icons.BatchIconMatcher
 import dev.magicthemer.icons.IconMapping
 import dev.magicthemer.icons.IconPack
 import dev.magicthemer.icons.IconPackRepository
@@ -74,6 +79,7 @@ import dev.magicthemer.icons.IconSuggestions
 import dev.magicthemer.icons.PackData
 import dev.magicthemer.icons.PackWallpaper
 import dev.magicthemer.icons.SuggestionReason
+import dev.magicthemer.theme.IconImageProcessor
 import dev.magicthemer.theme.ThemeArchive
 import dev.magicthemer.theme.ThemeDocument
 import dev.magicthemer.theme.ThemeDynamicAssets
@@ -91,6 +97,8 @@ import dev.magicthemer.theme.SavedChoice
 import dev.magicthemer.theme.SavedRecipe
 import dev.magicthemer.theme.SavedTheme
 import dev.magicthemer.theme.SavedThemeLibrary
+import dev.magicthemer.ui.AiStyleSheetRenderer
+import dev.magicthemer.ui.CustomIconImage
 import dev.magicthemer.ui.WallpaperImage
 import androidx.core.content.pm.PackageInfoCompat
 import java.text.DateFormat
@@ -114,7 +122,19 @@ import org.json.JSONObject
 
 /** Offline icon-pack conversion and copy-based editing of ordinary local themes. */
 class MainActivity : AppCompatActivity() {
-    private data class RenderCandidate(val data: PackData, val mapping: IconMapping)
+    private sealed interface RenderCandidate {
+        val packageName: String
+        val artworkKey: String
+
+        data class PackIcon(val data: PackData, val mapping: IconMapping) : RenderCandidate {
+            override val packageName: String get() = mapping.packageName
+            override val artworkKey: String get() = "${data.pack.packageName}:${mapping.drawableName}"
+        }
+
+        data class CustomImage(override val packageName: String, val fileName: String) : RenderCandidate {
+            override val artworkKey: String get() = "custom:$fileName"
+        }
+    }
     private data class AppIconState(
         val imageKey: String, val status: String, val needsIcon: Boolean = false, val customized: Boolean = false,
         val unthemeable: Boolean = false,
@@ -135,6 +155,7 @@ class MainActivity : AppCompatActivity() {
     private val themeCopies get() = vm.themeCopies
     private val wallpaperDir get() = vm.wallpaperDir
     private val savedPreviewDir get() = vm.savedPreviewDir
+    private val customIconsDir get() = vm.customIconsDir
     private val loadedPacks get() = vm.loadedPacks
     private val suggestionIndexes get() = vm.suggestionIndexes
     private val iconSearchIndexes get() = vm.iconSearchIndexes
@@ -213,6 +234,7 @@ class MainActivity : AppCompatActivity() {
         get() = vm.originalIcons
         set(value) { vm.originalIcons = value }
     private var typing = false
+    private var activeCustomDialog: androidx.appcompat.app.AlertDialog? = null
     private lateinit var toolbar: MaterialToolbar
     private lateinit var appBar: AppBarLayout
     private lateinit var sourceArea: LinearLayout
@@ -223,6 +245,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var importButton: MaterialButton
     private lateinit var saveButton: MaterialButton
     private lateinit var applyPackButton: MaterialButton
+    private lateinit var needsIconActionsScroll: HorizontalScrollView
+    private lateinit var batchAiButton: MaterialButton
+    private lateinit var importImagesButton: MaterialButton
+    private lateinit var importAiGridButton: MaterialButton
     private lateinit var shareRequestButton: MaterialButton
     private lateinit var sourceIcon: ImageView
     private lateinit var sourceTitle: TextView
@@ -285,10 +311,21 @@ class MainActivity : AppCompatActivity() {
             extension = savedInstanceState?.getString("extension") ?: preferences.getString("extension", "hnt") ?: "hnt"
             wallpaperFile = preferences.getString("wallpaperFile", null)?.takeIf(::isPrivateName)
             wallpaperLabel = preferences.getString("wallpaperLabel", "").orEmpty()
+            vm.pendingCustomIconPackage = savedInstanceState?.getString("pendingCustomIconPackage") ?: preferences.getString("pendingCustomIconPackage", null)
+            vm.lastAiTargetPackage = savedInstanceState?.getString("lastAiTargetPackage") ?: preferences.getString("lastAiTargetPackage", null)
+            vm.lastAiShareMode = savedInstanceState?.getString("lastAiShareMode") ?: preferences.getString("lastAiShareMode", "").orEmpty()
+            vm.lastAiBatch = readAiBatch(savedInstanceState?.getString("lastAiBatch") ?: preferences.getString("lastAiBatch", null))
         }
+        captureSharedImageIntent(intent, fromCreate = true)
         if (savedInstanceState?.containsKey("documentRequest") == true) {
-            deferredDocumentResult = MainViewModel.DocumentResult(savedInstanceState.getInt("documentRequest"),
-                savedInstanceState.getInt("documentResult"), savedInstanceState.getString("documentUri"))
+            val savedUris = savedInstanceState.getStringArrayList("documentUris")?.toList().orEmpty()
+            val savedUri = savedInstanceState.getString("documentUri")
+            deferredDocumentResult = MainViewModel.DocumentResult(
+                savedInstanceState.getInt("documentRequest"),
+                savedInstanceState.getInt("documentResult"),
+                savedUri,
+                if (savedUris.isNotEmpty()) savedUris else listOfNotNull(savedUri),
+            )
         }
         buildUi(savedInstanceState)
         ready = true
@@ -308,6 +345,8 @@ class MainActivity : AppCompatActivity() {
                 if (replacePrompt != null) showReplacePrompt(replacePrompt)
                 else if (namePrompt != null) showNamePrompt(namePrompt)
                 else if (pendingPickerName != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launchSavePicker()
+                else if (vm.pendingCustomDialog != null) restorePendingCustomDialog()
+                else consumePendingSharedImageIfReady()
             }
         } else {
             val source = savedInstanceState?.getString("source") ?: preferences.getString("source", null)
@@ -315,6 +354,13 @@ class MainActivity : AppCompatActivity() {
             val applied = savedInstanceState?.getString("applied") ?: preferences.getString("applied", null)
             initialize(source, pack, applied)
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureSharedImageIntent(intent, fromCreate = false)
+        if (initialized && !busy) consumePendingSharedImageIfReady()
     }
 
     internal fun applyRetainedStatus(message: String) {
@@ -345,11 +391,14 @@ class MainActivity : AppCompatActivity() {
             menu.add(0, MENU_SAVED, 1, R.string.menu_saved_themes)
             menu.add(0, MENU_REFRESH, 2, R.string.menu_refresh_packs)
             menu.add(0, MENU_DETAILS, 3, R.string.menu_pack_details)
-            menu.add(0, MENU_SHARE_REQUEST, 4, R.string.menu_share_request)
-            menu.add(0, MENU_THEMES, 5, R.string.menu_open_themes)
-            menu.add(0, MENU_HELP, 6, R.string.menu_how_to_apply)
-            menu.add(0, MENU_REPORT, 7, R.string.menu_report_result)
-            menu.add(0, MENU_SETTINGS, 8, R.string.menu_settings)
+            menu.add(0, MENU_BATCH_AI, 4, R.string.menu_batch_ai)
+            menu.add(0, MENU_IMPORT_AI_GRID, 5, R.string.menu_import_ai_grid).apply { isVisible = false }
+            menu.add(0, MENU_IMPORT_IMAGES, 6, R.string.menu_import_images)
+            menu.add(0, MENU_SHARE_REQUEST, 7, R.string.menu_share_request)
+            menu.add(0, MENU_THEMES, 8, R.string.menu_open_themes)
+            menu.add(0, MENU_HELP, 9, R.string.menu_how_to_apply)
+            menu.add(0, MENU_REPORT, 10, R.string.menu_report_result)
+            menu.add(0, MENU_SETTINGS, 11, R.string.menu_settings)
             setOnMenuItemClickListener { item ->
                 when (item.itemId) {
                     MENU_NEW -> if (!busy) confirmDiscard(R.string.dialog_discard_new_message, ::newTheme)
@@ -357,6 +406,9 @@ class MainActivity : AppCompatActivity() {
                     MENU_SAVED -> if (!busy) showSavedThemes()
                     MENU_REFRESH -> if (!busy) refreshPacks()
                     MENU_DETAILS -> showPackDetails()
+                    MENU_BATCH_AI -> if (!busy) openBatchAiPicker()
+                    MENU_IMPORT_AI_GRID -> if (!busy && vm.lastAiBatch != null) pickAiGridImage()
+                    MENU_IMPORT_IMAGES -> if (!busy) pickMultipleCustomIcons()
                     MENU_SHARE_REQUEST -> if (!busy) shareIconRequest()
                     MENU_THEMES -> openThemes()
                     MENU_HELP -> showGuide()
@@ -437,10 +489,27 @@ class MainActivity : AppCompatActivity() {
         }
         summaryRow.addView(originalIconsSwitch, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) })
         appPage.addView(summaryRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-        shareRequestButton = button(getString(R.string.action_share_icon_request), outlined = true) { shareIconRequest() }.apply {
+        needsIconActionsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
             visibility = View.GONE
         }
-        appPage.addView(shareRequestButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+        val needsIconActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        batchAiButton = button(getString(R.string.action_ask_ai_batch), tonal = true) { openBatchAiPicker() }
+        importImagesButton = button(getString(R.string.action_import_images), tonal = true) { pickMultipleCustomIcons() }
+        importAiGridButton = button(getString(R.string.action_import_ai_grid), outlined = true) { pickAiGridImage() }.apply {
+            visibility = View.GONE
+        }
+        shareRequestButton = button(getString(R.string.action_share_icon_request), outlined = true) { shareIconRequest() }
+        needsIconActionsRow.addView(batchAiButton, LinearLayout.LayoutParams(-2, -2))
+        needsIconActionsRow.addView(importImagesButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        needsIconActionsRow.addView(importAiGridButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        needsIconActionsRow.addView(shareRequestButton, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+        needsIconActionsScroll.addView(needsIconActionsRow)
+        appPage.addView(needsIconActionsScroll, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
         appAdapter = VisualAdapter(this, thumbnails, false) { item ->
             if (typing) hideKeyboard(appSearch)
             if (!busy) targets().firstOrNull { it.packageName == item.key }?.let { chooseIcon(it) }
@@ -596,8 +665,9 @@ class MainActivity : AppCompatActivity() {
         setBusy(true, getString(R.string.status_loading_local))
         val pendingName = pendingExport
         val currentWallpaper = wallpaperFile
+        val currentCustomIcons = choices.values.filter { it.isCustomImage }.mapTo(hashSetOf()) { it.drawable }
         background {
-            runCatching { cleanupLibraryFiles(currentWallpaper) }
+            runCatching { cleanupLibraryFiles(currentWallpaper, currentCustomIcons) }
             val restoredSource = cachedImport(sourceName)
             val restoredExport = workingExport(pendingName)
             cleanupWorkingFiles(setOfNotNull(restoredSource, restoredExport))
@@ -641,6 +711,7 @@ class MainActivity : AppCompatActivity() {
                 refreshUi()
                 deferredDocumentResult?.let { result -> deferredDocumentResult = null; handleDocumentResult(result) }
                 if (pendingPickerName != null && !busy && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launchSavePicker()
+                else if (!busy) consumePendingSharedImageIfReady()
             }
         }
     }
@@ -699,7 +770,7 @@ class MainActivity : AppCompatActivity() {
     private fun refreshPacks() {
         val previous = packData?.pack?.packageName
         val previousApplied = appliedPack?.pack?.packageName
-        val referenced = choices.values.mapTo(hashSetOf()) { it.pack }.apply {
+        val referenced = choices.values.filterNot { it.isCustomImage }.mapTo(hashSetOf()) { it.pack }.apply {
             previous?.let(::add); previousApplied?.let(::add)
         }
         setBusy(true, getString(R.string.status_refreshing_packs))
@@ -716,11 +787,12 @@ class MainActivity : AppCompatActivity() {
                 loadedPacks.keys.removeIf { it !in refreshed }
                 suggestionIndexes.keys.removeIf { it !in refreshed }
                 iconSearchIndexes.keys.removeIf { it !in refreshed }
+                vm.packStyleCache.clear()
                 packs = found; apps = installed; installedPackages = installed.mapTo(hashSetOf()) { it.packageName }
                 packData = previous?.let(refreshed::get)
                 selectedPackPackages = packData?.mappings?.mapTo(hashSetOf()) { it.packageName }.orEmpty()
                 appliedPack = previousApplied?.let(refreshed::get)
-                choices.entries.removeAll { (_, choice) -> found.none { it.packageName == choice.pack } }
+                choices.entries.removeAll { (_, choice) -> !choice.isCustomImage && found.none { it.packageName == choice.pack } }
                 thumbnails.clear(); ++revision
                 persist(); saveSession(); refreshUi(forceRebind = true)
                 setBusy(false, resources.getQuantityString(R.plurals.status_packs_found, found.size, found.size))
@@ -825,6 +897,12 @@ class MainActivity : AppCompatActivity() {
         val original = "app:$packageName"
         if (packageName in removedPackages) return AppIconState(original, getString(R.string.status_needs_icon_original), needsIcon = true)
         choices[packageName]?.let { choice ->
+            if (choice.isCustomImage) {
+                val key = "custom:${choice.drawable}"
+                return if (isPrivateName(choice.drawable) && File(customIconsDir, choice.drawable).isFile && key !in failedIcons)
+                    AppIconState(key, getString(R.string.status_customized_image), customized = true)
+                else unavailablePackIconState(packageName)
+            }
             val data = loadedPacks[choice.pack]
             val key = "pack:${choice.pack}:${choice.drawable}"
             return if (data?.isDrawableAvailable(choice.drawable) == true && key !in failedIcons)
@@ -895,7 +973,10 @@ class MainActivity : AppCompatActivity() {
         customizedAppsChip.text = getString(R.string.filter_customized_count, customized)
         unthemeableAppsChip.text = getString(R.string.filter_unthemeable_count, unthemeable)
         unthemeableAppsChip.visibility = if (unthemeable > 0 || appFilter == FILTER_UNTHEMEABLE) View.VISIBLE else View.GONE
-        shareRequestButton.visibility = if (appFilter == FILTER_MISSING && missing > 0 && apps.any { states[it.packageName]?.needsIcon == true }) View.VISIBLE else View.GONE
+        val showMissingActions = appFilter == FILTER_MISSING && missing > 0 && apps.any { states[it.packageName]?.needsIcon == true }
+        needsIconActionsScroll.visibility = if (showMissingActions) View.VISIBLE else View.GONE
+        importAiGridButton.visibility = if (vm.lastAiBatch != null) View.VISIBLE else View.GONE
+        toolbar.menu.findItem(MENU_IMPORT_AI_GRID)?.isVisible = vm.lastAiBatch != null
         appFilters.check(when (appFilter) {
             FILTER_MISSING -> missingAppsChip.id; FILTER_CUSTOMIZED -> customizedAppsChip.id
             FILTER_UNTHEMEABLE -> unthemeableAppsChip.id; else -> allAppsChip.id
@@ -1014,11 +1095,34 @@ class MainActivity : AppCompatActivity() {
         }
         val data = packData
         if (data == null) {
-            MaterialAlertDialogBuilder(this).setTitle(getString(R.string.sheet_icon_for_title, target.label))
-                .setMessage(R.string.dialog_no_pack_for_app_message)
-                .setPositiveButton(R.string.action_choose_pack) { _, _ -> choosePack() }
-                .setNeutralButton(R.string.action_use_original) { _, _ -> useOriginal(target.packageName) }
-                .setNegativeButton(R.string.action_close, null).show()
+            val panel = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(24), dp(8), dp(24), dp(8))
+            }
+            panel.addView(label(getString(R.string.dialog_no_pack_for_app_message), 14f, muted = true),
+                LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+            val dialog = MaterialAlertDialogBuilder(this)
+                .setTitle(getString(R.string.sheet_icon_for_title, target.label))
+                .setView(NestedScrollView(this).apply { addView(panel) })
+                .setNegativeButton(R.string.action_close, null)
+                .create()
+            fun addOption(textRes: Int, tonal: Boolean = false, outlined: Boolean = false, action: () -> Unit) {
+                panel.addView(button(getString(textRes), tonal = tonal, outlined = outlined) {
+                    dialog.dismiss()
+                    if (!busy) action()
+                }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
+            }
+            addOption(R.string.action_pick_image, tonal = true) { pickCustomIconImage(target) }
+            addOption(R.string.action_ask_ai, tonal = true) { openAiIconAssistant(target) }
+            addOption(R.string.action_choose_pack, outlined = true) { choosePack() }
+            addOption(R.string.action_use_original, outlined = true) { useOriginal(target.packageName) }
+            if (target.packageName in choices || target.packageName in removedPackages) {
+                addOption(R.string.action_reset, outlined = true) {
+                    choices.remove(target.packageName); removedPackages.remove(target.packageName); saveSession(); refreshUi()
+                    status.text = getString(R.string.status_icon_reset, target.label)
+                }
+            }
+            dialog.show()
             return
         }
         visualSheet(getString(R.string.sheet_icon_for_title, target.label), target.packageName, true,
@@ -1028,6 +1132,10 @@ class MainActivity : AppCompatActivity() {
                     .filter { it.drawableName !in failedPackNames(data) && query.score(listOf(searchText(it.drawableName), searchText(it.label))) != null }
                     .map { VisualItem(it.drawableName, it.label, localizedReason(it), "pack:${data.pack.packageName}:${it.drawableName}") }
             },
+            quickActions = listOf(
+                getString(R.string.action_pick_image) to { pickCustomIconImage(target) },
+                getString(R.string.action_ask_ai) to { openAiIconAssistant(target) },
+            ),
             actions = listOf(getString(R.string.action_use_original) to { useOriginal(target.packageName) }, getString(R.string.action_reset) to {
                 choices.remove(target.packageName); removedPackages.remove(target.packageName); saveSession(); refreshUi()
                 status.text = getString(R.string.status_icon_reset, target.label)
@@ -1129,8 +1237,10 @@ class MainActivity : AppCompatActivity() {
         grid: Boolean,
         items: (SearchQuery) -> List<VisualItem>,
         suggested: ((SearchQuery) -> List<VisualItem>)? = null,
+        quickActions: List<Pair<String, () -> Unit>> = emptyList(),
         actions: List<Pair<String, () -> Unit>> = emptyList(),
         searchHint: String = getString(if (grid) R.string.search_icons_or_apps_hint else R.string.search_names_or_packages_hint),
+        onDismiss: (() -> Unit)? = null,
         onSelect: (VisualItem) -> Unit,
     ) {
         val dialog = AppCompatDialog(this, R.style.Theme_MagicThemer_Picker)
@@ -1147,6 +1257,15 @@ class MainActivity : AppCompatActivity() {
         header.addView(button(getString(R.string.action_close), borderless = true) { dialog.dismiss() }, LinearLayout.LayoutParams(-2, dp(48)).apply { marginStart = dp(8) })
         panel.addView(header, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         val search = searchField(panel, searchHint)
+        val quickRow = if (quickActions.isEmpty()) null else LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            quickActions.forEachIndexed { index, (text, action) ->
+                addView(button(text, tonal = true) { dialog.dismiss(); if (!busy) action() },
+                    LinearLayout.LayoutParams(0, dp(48), 1f).apply { if (index > 0) marginStart = dp(8) })
+            }
+        }
+        quickRow?.let { panel.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }) }
         val adapter = VisualAdapter(this, thumbnails, grid) { item ->
             if (!busy) { dialog.dismiss(); onSelect(item) }
         }
@@ -1205,6 +1324,7 @@ class MainActivity : AppCompatActivity() {
             view.setPadding(bars.left + dp(16), bars.top + dp(8), bars.right + dp(16), maxOf(bars.bottom, ime.bottom) + dp(8))
             val keyboard = insets.isVisible(WindowInsetsCompat.Type.ime())
             subtitleView.visibility = if (keyboard) View.GONE else View.VISIBLE
+            quickRow?.visibility = if (keyboard) View.GONE else View.VISIBLE
             controls?.visibility = if (keyboard) View.GONE else View.VISIBLE
             WindowInsetsCompat.CONSUMED
         }
@@ -1214,7 +1334,7 @@ class MainActivity : AppCompatActivity() {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
-        dialog.setOnDismissListener { list.adapter = null }
+        dialog.setOnDismissListener { list.adapter = null; onDismiss?.invoke() }
         dialog.show()
     }
 
@@ -1439,8 +1559,8 @@ class MainActivity : AppCompatActivity() {
             }
             val streamedIcons = if (source == null) ThemeArchive.StreamingIcons(workDir) else null
             val previewPackages = if (!regeneratePreview) emptyList() else {
-                val artwork = candidates.associate { it.mapping.packageName to "${it.data.pack.packageName}:${it.mapping.drawableName}" }
-                ThemePreview.pickPackages(candidates.map { it.mapping.packageName } + keptEntries, exportApps.map { it.packageName }, artwork::get)
+                val artwork = candidates.associate { it.packageName to it.artworkKey }
+                ThemePreview.pickPackages(candidates.map { it.packageName } + keptEntries, exportApps.map { it.packageName }, artwork::get)
             }
             val previewWanted = previewPackages.toHashSet()
             val previewIcons = HashMap<String, Bitmap>()
@@ -1451,34 +1571,64 @@ class MainActivity : AppCompatActivity() {
             try {
                 candidates.forEachIndexed { index, candidate ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
-                    if (bitmap == null) missing++ else try {
-                        val png = encodePngBitmap(appCtx, bitmap)
-                        if (png.size > ThemeArchive.MAX_ICON_BYTES) {
-                            missing++
-                        } else if (streamedIcons != null) {
-                            if (streamedIcons.canAccept(png.size)) {
-                                streamedIcons.addIcon(candidate.mapping.packageName, png)
-                                bytes += png.size
-                                val pkg = candidate.mapping.packageName
-                                if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                    when (candidate) {
+                        is RenderCandidate.PackIcon -> {
+                            val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
+                            if (bitmap == null) missing++ else try {
+                                val png = encodePngBitmap(appCtx, bitmap)
+                                if (png.size > ThemeArchive.MAX_ICON_BYTES) {
+                                    missing++
+                                } else if (streamedIcons != null) {
+                                    if (streamedIcons.canAccept(png.size)) {
+                                        streamedIcons.addIcon(candidate.packageName, png)
+                                        bytes += png.size
+                                        if (candidate.packageName in previewWanted) previewIcons[candidate.packageName] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                                    } else {
+                                        omittedForBudget++
+                                    }
+                                } else {
+                                    val pkg = candidate.packageName
+                                    val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
+                                    val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
+                                    if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
+                                        replacements!![pkg] = png
+                                        if (isNew) addedNew++
+                                        bytes += png.size
+                                        if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                                    } else {
+                                        omittedForBudget++
+                                    }
+                                }
+                            } finally { bitmap.recycle() }
+                        }
+                        is RenderCandidate.CustomImage -> {
+                            val pngFile = File(vmRef.customIconsDir, candidate.fileName)
+                            val png = if (isPrivateName(candidate.fileName) && pngFile.isFile) runCatching { pngFile.readBytes() }.getOrNull() else null
+                            if (png == null || !isValidPngBytes(png) || png.size > ThemeArchive.MAX_ICON_BYTES) {
+                                missing++
+                            } else if (streamedIcons != null) {
+                                if (streamedIcons.canAccept(png.size)) {
+                                    streamedIcons.addIcon(candidate.packageName, png)
+                                    bytes += png.size
+                                    if (candidate.packageName in previewWanted) decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[candidate.packageName] = it }
+                                } else {
+                                    omittedForBudget++
+                                }
                             } else {
-                                omittedForBudget++
-                            }
-                        } else {
-                            val pkg = candidate.mapping.packageName
-                            val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
-                            val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
-                            if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
-                                replacements!![pkg] = png
-                                if (isNew) addedNew++
-                                bytes += png.size
-                                if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
-                            } else {
-                                omittedForBudget++
+                                val pkg = candidate.packageName
+                                val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
+                                val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
+                                if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
+                                    replacements!![pkg] = png
+                                    if (isNew) addedNew++
+                                    bytes += png.size
+                                    if (pkg in previewWanted) decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[pkg] = it }
+                                } else {
+                                    omittedForBudget++
+                                }
                             }
                         }
-                    } finally { bitmap.recycle() }
+                    }
                     if (index % 20 == 0) vmRef.postStatus(appCtx.getString(R.string.status_rendering_icons, index + 1, candidates.size))
                 }
                 val writtenIcons = streamedIcons?.count ?: replacements!!.size
@@ -1633,6 +1783,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         if (pendingPickerName != null && !busy) launchSavePicker()
+        else if (initialized && !busy) consumePendingSharedImageIfReady()
     }
 
     /** Ask whether to update the theme HONOR Themes already knows by this name or to save a separate one. */
@@ -1686,8 +1837,17 @@ class MainActivity : AppCompatActivity() {
     @Deprecated("Platform document picker callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val result = MainViewModel.DocumentResult(requestCode, resultCode, data?.data?.toString())
-        if (!initialized && requestCode in setOf(OPEN_THEME, SAVE_THEME, PICK_WALLPAPER, CHOOSE_FOLDER)) {
+        val clipUris = data?.clipData?.let { clip ->
+            buildList {
+                for (i in 0 until clip.itemCount) {
+                    clip.getItemAt(i)?.uri?.toString()?.let(::add)
+                }
+            }
+        }.orEmpty()
+        val singleUri = data?.data?.toString()
+        val allUris = (clipUris + listOfNotNull(singleUri)).distinct()
+        val result = MainViewModel.DocumentResult(requestCode, resultCode, singleUri ?: clipUris.firstOrNull(), allUris)
+        if (!initialized && requestCode in setOf(OPEN_THEME, SAVE_THEME, PICK_WALLPAPER, CHOOSE_FOLDER, PICK_CUSTOM_ICON, PICK_MULTIPLE_CUSTOM_ICONS, PICK_AI_GRID)) {
             deferredDocumentResult = result
             return
         }
@@ -1704,6 +1864,30 @@ class MainActivity : AppCompatActivity() {
         }
         if (requestCode == PICK_WALLPAPER) {
             if (resultCode == Activity.RESULT_OK && uri != null) importWallpaper(uri)
+            return
+        }
+        if (requestCode == PICK_CUSTOM_ICON) {
+            val targetPkg = vm.pendingCustomIconPackage
+            vm.pendingCustomIconPackage = null
+            persist()
+            if (resultCode == Activity.RESULT_OK && uri != null) {
+                val target = targetPkg?.let { pkg -> targets().firstOrNull { it.packageName == pkg } }
+                importCustomIcon(uri, target, allowChangeTarget = target == null)
+            }
+            return
+        }
+        if (requestCode == PICK_MULTIPLE_CUSTOM_ICONS) {
+            if (resultCode == Activity.RESULT_OK) {
+                val picked = result.uris.take(ShareIconActivity.MAX_SHARED_IMAGES).map(Uri::parse)
+                if (picked.isNotEmpty()) importMultipleCustomIcons(picked)
+            }
+            return
+        }
+        if (requestCode == PICK_AI_GRID) {
+            val batch = vm.lastAiBatch
+            if (resultCode == Activity.RESULT_OK && uri != null && batch != null) {
+                importAiGridImage(uri, batch)
+            }
             return
         }
         if (requestCode == CHOOSE_FOLDER) {
@@ -2018,6 +2202,10 @@ class MainActivity : AppCompatActivity() {
         val parts = key.split(':', limit = 3)
         val image = when (parts.firstOrNull()) {
             "pack" -> if (parts.size == 3) loadedPacks[parts[1]]?.let { repository.renderDrawable(it, parts[2], size) } else null
+            "custom" -> if (parts.size == 2 && isPrivateName(parts[1])) {
+                val file = File(customIconsDir, parts[1])
+                if (file.isFile) runCatching { file.readBytes() }.getOrNull()?.let { decodeThemePng(it, size) } else null
+            } else null
             "theme" -> {
                 val source = document
                 if (parts.size == 3 && source?.sourceFile?.name == parts[1]) ThemeEditor.readIcon(source, parts[2])?.let { decodeThemePng(it, size) } else null
@@ -2034,7 +2222,7 @@ class MainActivity : AppCompatActivity() {
         }
         // Resource lookup is cheap and used for all rows. Actual decode failures
         // are learned only as images become visible, without decoding the pack.
-        if (image == null && (key.startsWith("pack:") || key.startsWith("theme:")) && failedIcons.add(key)) {
+        if (image == null && (key.startsWith("pack:") || key.startsWith("theme:") || key.startsWith("custom:")) && failedIcons.add(key)) {
             ui { if (ready) { updateAppList(); updateIconList() } }
         }
         return image
@@ -2205,13 +2393,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun showSavedTheme(theme: SavedTheme, packUpdated: Boolean, dates: DateFormat) {
         val packInstalled = theme.packPackage != null && packs.any { it.packageName == theme.packPackage }
-        val canEdit = theme.recipe != null && packInstalled
+        val canEdit = theme.recipe != null && (theme.packPackage == null || packInstalled)
         val lines = buildList {
             add(getString(R.string.saved_detail_file, theme.fileName.ifBlank { "?" }))
             add(getString(R.string.saved_detail_date, dates.format(Date(theme.savedAtMillis))))
             theme.packLabel?.let { add(getString(R.string.saved_detail_pack, it)) }
             if (packUpdated) add(getString(R.string.saved_detail_pack_updated))
-            if (theme.recipe != null && !packInstalled) add(getString(R.string.saved_detail_pack_missing))
+            if (theme.recipe != null && theme.packPackage != null && !packInstalled) add(getString(R.string.saved_detail_pack_missing))
             add(getString(if (canEdit) R.string.saved_detail_edit_hint else R.string.saved_detail_open_hint))
         }
         MaterialAlertDialogBuilder(this).setTitle(theme.title).setMessage(lines.joinToString("\n\n"))
@@ -2231,11 +2419,17 @@ class MainActivity : AppCompatActivity() {
     /** Rebuild a saved new theme from its recipe, so saving exports it with the pack's current icons. */
     private fun loadRecipe(theme: SavedTheme) {
         val recipe = theme.recipe ?: return
-        val pack = packs.firstOrNull { it.packageName == theme.packPackage } ?: run { status.setText(R.string.status_saved_pack_missing); return }
-        newTheme()
-        loadPack(pack) { host ->
+        fun applyRecipe(host: MainActivity) {
             host.choices.clear(); host.removedPackages.clear()
-            recipe.choices.filter { choice -> host.packs.any { it.packageName == choice.pack } }.forEach { host.choices[it.packageName] = MainViewModel.Choice(it.pack, it.drawable) }
+            recipe.choices.forEach { choice ->
+                if (choice.isCustomImage) {
+                    if (host.isPrivateName(choice.drawable) && File(host.customIconsDir, choice.drawable).isFile) {
+                        host.choices[choice.packageName] = MainViewModel.Choice.customImage(choice.drawable)
+                    }
+                } else if (host.packs.any { it.packageName == choice.pack }) {
+                    host.choices[choice.packageName] = MainViewModel.Choice(choice.pack, choice.drawable)
+                }
+            }
             host.removedPackages += recipe.removed
             host.ready = false
             host.titleInput.setText(theme.title); host.designerInput.setText(recipe.designer); host.briefInput.setText(recipe.briefInfo)
@@ -2250,6 +2444,17 @@ class MainActivity : AppCompatActivity() {
             host.preferences.edit().putString(SAVED_FINGERPRINT, host.workFingerprint()).apply()
             host.status.text = host.getString(R.string.status_saved_loaded, theme.title)
         }
+        val packPackage = theme.packPackage
+        if (packPackage == null) {
+            newTheme()
+            packData = null
+            selectedPackPackages = emptySet()
+            applyRecipe(this)
+            return
+        }
+        val pack = packs.firstOrNull { it.packageName == packPackage } ?: run { status.setText(R.string.status_saved_pack_missing); return }
+        newTheme()
+        loadPack(pack, ::applyRecipe)
     }
 
     private fun isPrivateName(name: String): Boolean = name.isNotEmpty() && name.length <= 64 && name.all { it.isLetterOrDigit() || it == '-' || it == '.' } && ".." !in name
@@ -2260,14 +2465,1987 @@ class MainActivity : AppCompatActivity() {
         return try { WallpaperImage.centerCrop(full, width, height) } finally { full.recycle() }
     }
 
-    /** Remove wallpapers and list previews that neither the editor nor a saved theme uses. */
-    private fun cleanupLibraryFiles(currentWallpaper: String?) {
+    /** Remove wallpapers, custom icons and list previews that neither the editor, any session nor a saved theme uses. */
+    private fun cleanupLibraryFiles(currentWallpaper: String?, currentCustomIcons: Set<String> = emptySet()) {
         val saved = savedThemes.all()
         val pending = preferences.getString(PENDING_SAVED, null)?.let(SavedThemeLibrary::parse)
         val wallpapers = (saved + listOfNotNull(pending)).mapNotNullTo(hashSetOf()) { it.recipe?.wallpaperFile } + setOfNotNull(currentWallpaper)
         wallpaperDir.listFiles()?.filter { it.isFile && it.name !in wallpapers }?.forEach { it.delete() }
+        val customIcons = savedThemes.referencedCustomIcons() +
+            pending?.recipe?.choices.orEmpty().filter { it.isCustomImage }.map { it.drawable } +
+            sessionReferencedCustomIcons() +
+            currentCustomIcons
+        customIconsDir.listFiles()?.filter { it.isFile && it.name !in customIcons }?.forEach { it.delete() }
         val previews = saved.mapTo(hashSetOf()) { "${it.id}.jpg" } + PENDING_PREVIEW
         savedPreviewDir.listFiles()?.filter { it.isFile && it.name !in previews }?.forEach { it.delete() }
+    }
+
+    private fun sessionReferencedCustomIcons(): Set<String> {
+        val found = hashSetOf<String>()
+        preferences.all.forEach { (key, value) ->
+            if (!key.startsWith("choices:") || value !is String) return@forEach
+            val json = runCatching { JSONObject(value) }.getOrNull() ?: return@forEach
+            json.keys().forEach { pkg ->
+                val choice = json.optJSONObject(pkg) ?: return@forEach
+                if (choice.optString("pack") == SavedChoice.CUSTOM_IMAGE_PACK) {
+                    val fileName = choice.optString("drawable")
+                    if (isPrivateName(fileName)) found += fileName
+                }
+            }
+        }
+        return found
+    }
+
+    private fun pickCustomIconImage(target: ApplicationTarget) {
+        vm.pendingCustomIconPackage = target.packageName
+        persist()
+        val picker = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+        }
+        val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(picker, PICK_CUSTOM_ICON) }
+            .recoverCatching { startActivityForResult(fallback, PICK_CUSTOM_ICON) }
+            .onFailure {
+                vm.pendingCustomIconPackage = null
+                persist()
+                status.setText(R.string.status_picker_unavailable)
+            }
+    }
+
+    private fun importCustomIcon(uri: Uri, target: ApplicationTarget?, allowChangeTarget: Boolean = false) {
+        setBusy(true, getString(R.string.status_loading_custom_icon))
+        val activePack = if (document == null) packData else appliedPack
+        val sourceDoc = document
+        val installedList = apps.map { it.packageName }
+        vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+            val decoded = try {
+                CustomIconImage.decodeSource(open = {
+                    appCtx.contentResolver.openInputStream(uri) ?: throw userFailure(appCtx, R.string.error_file_unreadable)
+                })
+            } catch (_: SecurityException) {
+                throw userFailure(appCtx, R.string.error_file_unavailable)
+            } catch (_: java.io.FileNotFoundException) {
+                throw userFailure(appCtx, R.string.error_file_unavailable)
+            } ?: throw userFailure(appCtx, R.string.error_custom_icon_unreadable)
+            val prepared = CustomIconImage.PreparedSource.fromBitmap(decoded)
+            val packStyle = resolvePackStyle(vmRef, activePack, sourceDoc, installedList, setOfNotNull(target?.packageName))
+            val sampleIcons = loadReferenceBitmaps(
+                vmRef = vmRef,
+                activePack = activePack,
+                sourceDoc = sourceDoc,
+                installedPackages = installedList,
+                excludePackage = target?.packageName.orEmpty(),
+                count = 2,
+                size = 96,
+            )
+            vmRef.dispatchUi(onClearedDiscard = { sampleIcons.forEach { if (!it.isRecycled) it.recycle() } }) { host ->
+                host.setBusy(false, "")
+                if (target != null) {
+                    host.showCustomIconEditor(target, prepared, sampleIcons, allowChangeTarget, packStyle)
+                } else {
+                    host.chooseTargetForCustomImage(prepared, sampleIcons, packStyle)
+                }
+            }
+        }
+    }
+
+    private fun resolvePackStyle(
+        vmRef: MainViewModel,
+        activePack: PackData?,
+        sourceDoc: ThemeDocument?,
+        installedPackages: List<String>,
+        excludePackages: Set<String> = emptySet(),
+    ): AiIconPromptFormatter.PackStyleProfile {
+        val cacheKey = activePack?.pack?.packageName ?: sourceDoc?.sourceSha256
+            ?: return AiIconPromptFormatter.analyzeStyle(emptyList())
+        vmRef.packStyleCache[cacheKey]?.let { return it }
+        val samples = loadReferenceBitmaps(
+            vmRef = vmRef,
+            activePack = activePack,
+            sourceDoc = sourceDoc,
+            installedPackages = installedPackages,
+            excludePackage = "",
+            count = 9,
+            size = 96,
+            excludePackages = excludePackages,
+        )
+        val pixelSamples = try {
+            samples.map { bmp ->
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                AiIconPromptFormatter.PixelBitmap(pixels, bmp.width, bmp.height)
+            }
+        } finally {
+            samples.forEach { if (!it.isRecycled) it.recycle() }
+        }
+        return AiIconPromptFormatter.analyzeStyle(pixelSamples).also { profile ->
+            if (profile.hasSamples) vmRef.packStyleCache[cacheKey] = profile
+        }
+    }
+
+    private fun chooseTargetForCustomImage(
+        prepared: CustomIconImage.PreparedSource,
+        sampleIcons: List<Bitmap>,
+        packStyle: AiIconPromptFormatter.PackStyleProfile = AiIconPromptFormatter.analyzeStyle(emptyList()),
+    ) {
+        val defaults = defaultMappings()
+        var handedOff = false
+        visualSheet(
+            title = getString(R.string.sheet_choose_app_for_image_title),
+            subtitle = getString(R.string.sheet_choose_app_for_image_subtitle),
+            grid = false,
+            items = { query ->
+                val states = HashMap<String, AppIconState>()
+                fun state(target: ApplicationTarget) = states.getOrPut(target.packageName) { appIconState(target, defaults) }
+                val ranked = query.rank(targets()) { listOf(searchText(it.label), searchText(it.packageName)) }
+                (if (query.isBlank) ranked.sortedWith(compareBy<ApplicationTarget> { !state(it).needsIcon }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }) else ranked)
+                    .map { target ->
+                        VisualItem(
+                            key = target.packageName,
+                            title = target.label,
+                            subtitle = target.packageName,
+                            imageKey = appIconKey(target.packageName),
+                            comparisonKey = null,
+                            status = state(target).status,
+                            needsIcon = state(target).needsIcon || state(target).unthemeable,
+                        )
+                    }
+            },
+            onDismiss = {
+                if (!handedOff) sampleIcons.forEach { if (!it.isRecycled) it.recycle() }
+            },
+            onSelect = { item ->
+                val selectedTarget = targets().firstOrNull { it.packageName == item.key }
+                if (selectedTarget != null) {
+                    handedOff = true
+                    showCustomIconEditor(selectedTarget, prepared, sampleIcons, allowChangeTarget = true, packStyle = packStyle)
+                }
+            },
+        )
+    }
+
+    private enum class StyleOrigin { SAVED_PRESET, AUTO_MATCHED, DEFAULT }
+
+    private fun currentIconPresetKey(): String =
+        packData?.pack?.packageName ?: appliedPack?.pack?.packageName ?: document?.sourceSha256 ?: "default"
+
+    private fun loadIconPreset(
+        analysis: IconImageProcessor.SourceAnalysis,
+        packStyle: AiIconPromptFormatter.PackStyleProfile,
+    ): Pair<IconImageProcessor.Options, StyleOrigin> {
+        val saved = IconImageProcessor.Options.parse(preferences.getString("iconPreset:${currentIconPresetKey()}", null))
+        if (saved != null) {
+            val adapted = if (analysis.hasTransparency) {
+                saved.copy(fit = IconImageProcessor.FitMode.FIT, removeBackground = false)
+            } else {
+                saved
+            }
+            return adapted to StyleOrigin.SAVED_PRESET
+        }
+        if (packStyle.hasSamples) {
+            return AiIconPromptFormatter.autoMatchOptions(analysis, packStyle) to StyleOrigin.AUTO_MATCHED
+        }
+        return IconImageProcessor.Options(
+            shape = IconImageProcessor.IconShape.ORIGINAL,
+            fit = if (analysis.hasTransparency) IconImageProcessor.FitMode.FIT else IconImageProcessor.FitMode.FILL,
+            scalePercent = 100,
+            removeBackground = false,
+            trimTransparent = false,
+        ) to StyleOrigin.DEFAULT
+    }
+
+    private fun saveIconPreset(options: IconImageProcessor.Options) {
+        preferences.edit().putString("iconPreset:${currentIconPresetKey()}", options.serialize()).apply()
+    }
+
+    private fun clearIconPreset() {
+        preferences.edit().remove("iconPreset:${currentIconPresetKey()}").apply()
+    }
+
+    private fun nextMissingTarget(afterPackage: String): ApplicationTarget? {
+        val defaults = defaultMappings()
+        val missing = apps.filter { appIconState(it, defaults).needsIcon }
+        if (missing.isEmpty()) return null
+        val ordered = missing.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
+        val idx = ordered.indexOfFirst { it.packageName == afterPackage }
+        if (idx < 0) return ordered.firstOrNull { it.packageName != afterPackage }
+        for (offset in 1 until ordered.size) {
+            val candidate = ordered[(idx + offset) % ordered.size]
+            if (candidate.packageName != afterPackage) return candidate
+        }
+        return null
+    }
+
+    private fun saveCustomIconSelection(
+        target: ApplicationTarget,
+        prepared: CustomIconImage.PreparedSource,
+        chosenOptions: IconImageProcessor.Options,
+        nextTarget: ApplicationTarget? = null,
+    ) {
+        saveIconPreset(chosenOptions)
+        setBusy(true, getString(R.string.status_saving_custom_icon))
+        vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+            val png = prepared.renderPng(chosenOptions) ?: throw userFailure(appCtx, R.string.error_custom_icon_blank)
+            val fileName = writeCustomIconPng(vmRef, appCtx, png)
+            vmRef.dispatchUi { host ->
+                host.failedIcons.remove("custom:$fileName")
+                host.choices[target.packageName] = MainViewModel.Choice.customImage(fileName)
+                host.removedPackages.remove(target.packageName)
+                vmRef.lastAiTargetPackage = null
+                vmRef.lastAiShareMode = ""
+                host.saveSession(); host.persist(); host.refreshUi()
+                host.setBusy(false, host.getString(R.string.status_custom_icon_selected, target.label))
+                if (nextTarget != null) host.chooseIcon(nextTarget)
+            }
+        }
+    }
+
+    private fun restorePendingCustomDialog() {
+        val state = vm.pendingCustomDialog ?: return
+        val byPkg = targets().associateBy { it.packageName }
+        when (state) {
+            is MainViewModel.PendingCustomDialog.SingleEditor -> {
+                val target = byPkg[state.targetPackage] ?: run { vm.pendingCustomDialog = null; return }
+                showCustomIconEditor(
+                    target = target,
+                    prepared = state.prepared,
+                    sampleIcons = emptyList(),
+                    allowChangeTarget = state.allowChangeTarget,
+                    packStyle = state.packStyle,
+                    initialOverrideOptions = state.options,
+                )
+            }
+            is MainViewModel.PendingCustomDialog.BatchGrid -> {
+                showBatchGridImporter(
+                    gridPrepared = state.gridPrepared,
+                    slotTargets = state.packages.map { pkg -> pkg?.let { byPkg[it] } },
+                    cols = state.cols,
+                    rows = state.rows,
+                    packStyle = state.packStyle,
+                    initialOverrideOptions = state.options,
+                    initialAutoAlign = state.autoAlignCells,
+                    initialChecked = state.checked.copyOf(),
+                )
+            }
+            is MainViewModel.PendingCustomDialog.BatchQueue -> {
+                val items = state.items.map { entry ->
+                    BatchQueueItem(entry.displayName, entry.source, entry.targetPackage?.let { byPkg[it] })
+                }
+                showBatchImageQueueDialog(items, state.packStyle, state.options)
+            }
+        }
+    }
+
+    private fun writeCustomIconPng(vmRef: MainViewModel, appCtx: android.content.Context, png: ByteArray): String {
+        val fileName = ThemeExportHistory.hex(MessageDigest.getInstance("SHA-256").digest(png)).take(24) + ".png"
+        val outFile = File(vmRef.customIconsDir, fileName)
+        if (!outFile.isFile || outFile.length() != png.size.toLong()) {
+            val tmp = File(vmRef.customIconsDir, "$fileName.tmp")
+            tmp.writeBytes(png)
+            if (!tmp.renameTo(outFile)) {
+                tmp.delete()
+                checkCondition(appCtx, outFile.isFile, R.string.error_storage_unavailable)
+            }
+        }
+        return fileName
+    }
+
+    private fun showCustomIconEditor(
+        target: ApplicationTarget,
+        prepared: CustomIconImage.PreparedSource,
+        sampleIcons: List<Bitmap>,
+        allowChangeTarget: Boolean,
+        packStyle: AiIconPromptFormatter.PackStyleProfile = AiIconPromptFormatter.analyzeStyle(emptyList()),
+        initialOverrideOptions: IconImageProcessor.Options? = null,
+    ) {
+        val (loadedOptions, origin) = loadIconPreset(prepared.analysis, packStyle)
+        var options = initialOverrideOptions ?: loadedOptions
+        val retainedState = MainViewModel.PendingCustomDialog.SingleEditor(
+            targetPackage = target.packageName,
+            prepared = prepared,
+            options = options,
+            allowChangeTarget = allowChangeTarget,
+            packStyle = packStyle,
+        )
+        vm.pendingCustomDialog = retainedState
+        var handedOff = false
+        var syncingUi = false
+        var currentPreview: Bitmap? = null
+        val nextMissing = if (allowChangeTarget) null else nextMissingTarget(target.packageName)
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+
+        val previewWrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+        }
+        val previewImage = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = CustomIconImage.checkerboardDrawable(this@MainActivity, tileDp = 8, cornerDp = 18)
+            contentDescription = target.label
+        }
+        previewWrap.addView(previewImage, LinearLayout.LayoutParams(dp(112), dp(112)))
+
+        var homeLiveView: ImageView? = null
+        if (sampleIcons.isNotEmpty()) {
+            previewWrap.addView(
+                label(getString(R.string.custom_icon_preview_strip_label), 12f, muted = true),
+                LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(10); bottomMargin = dp(4) },
+            )
+            val tone = ThemePreview.chooseTone(sampleIcons.mapNotNull(::bitmapEdgeLuminance))
+            val pillColor = if (tone == ThemePreview.Tone.DARK) ThemePreview.DARK_TOP else ThemePreview.LIGHT_TOP
+            val strip = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(10), dp(16), dp(10))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(18).toFloat()
+                    setColor(pillColor)
+                }
+            }
+            fun stripIcon(bitmap: Bitmap?): ImageView = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                if (bitmap != null) setImageBitmap(bitmap)
+            }
+            strip.addView(stripIcon(sampleIcons.getOrNull(0)), LinearLayout.LayoutParams(dp(48), dp(48)))
+            homeLiveView = stripIcon(null)
+            strip.addView(homeLiveView, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(14) })
+            if (sampleIcons.size > 1) {
+                strip.addView(stripIcon(sampleIcons[1]), LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(14) })
+            }
+            previewWrap.addView(strip, LinearLayout.LayoutParams(-2, -2))
+        }
+        panel.addView(previewWrap, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        fun updatePreview(size: Int = CustomIconImage.LIVE_PREVIEW_SIZE) {
+            retainedState.options = options
+            val previous = currentPreview
+            val next = prepared.renderBitmap(size, options)
+            currentPreview = next
+            previewImage.setImageBitmap(next)
+            homeLiveView?.setImageBitmap(next)
+            if (previous != null && previous !== next && !previous.isRecycled) previous.recycle()
+        }
+        val previewRunnable = Runnable { if (!isDestroyed && !isFinishing) updatePreview() }
+        fun schedulePreview() {
+            handler.removeCallbacks(previewRunnable)
+            handler.postDelayed(previewRunnable, 60L)
+        }
+
+        panel.addView(label(getString(R.string.custom_icon_shape_label), 13f, muted = true, bold = true))
+        val shapeGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val shapeChips = linkedMapOf<IconImageProcessor.IconShape, Chip>()
+        fun shapeChip(textRes: Int, shape: IconImageProcessor.IconShape): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                setText(textRes)
+                isCheckable = true
+                isChecked = options.shape == shape
+                setOnClickListener { if (!syncingUi) { options = options.copy(shape = shape); updatePreview() } }
+            }.also { shapeChips[shape] = it }
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_original, IconImageProcessor.IconShape.ORIGINAL))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_rounded, IconImageProcessor.IconShape.ROUNDED))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_circle, IconImageProcessor.IconShape.CIRCLE))
+        panel.addView(shapeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(10) })
+
+        panel.addView(label(getString(R.string.custom_icon_fit_label), 13f, muted = true, bold = true))
+        val fitGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val fitChips = linkedMapOf<IconImageProcessor.FitMode, Chip>()
+        fun fitChip(textRes: Int, fit: IconImageProcessor.FitMode): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                setText(textRes)
+                isCheckable = true
+                isChecked = options.fit == fit
+                setOnClickListener { if (!syncingUi) { options = options.copy(fit = fit); updatePreview() } }
+            }.also { fitChips[fit] = it }
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fill, IconImageProcessor.FitMode.FILL))
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fit, IconImageProcessor.FitMode.FIT))
+        panel.addView(fitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(8) })
+
+        var removeBgSwitch: MaterialSwitch? = null
+        if (!prepared.analysis.hasTransparency) {
+            removeBgSwitch = MaterialSwitch(this).apply {
+                setText(R.string.custom_icon_remove_background)
+                isChecked = options.removeBackground
+                setOnCheckedChangeListener { _, checked ->
+                    if (!syncingUi) { options = options.copy(removeBackground = checked); updatePreview() }
+                }
+            }
+            panel.addView(removeBgSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+        }
+
+        val trimSwitch = MaterialSwitch(this).apply {
+            setText(R.string.custom_icon_trim_padding)
+            isChecked = options.trimTransparent
+            setOnCheckedChangeListener { _, checked ->
+                if (!syncingUi) { options = options.copy(trimTransparent = checked); updatePreview() }
+            }
+        }
+        panel.addView(trimSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val sizeLabel = label(getString(R.string.custom_icon_size_label, options.scalePercent), 13f, muted = true, bold = true)
+        panel.addView(sizeLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        val sizeSlider = Slider(this).apply {
+            valueFrom = 60f
+            valueTo = 120f
+            stepSize = 1f
+            value = options.scalePercent.toFloat().coerceIn(60f, 120f)
+            addOnChangeListener { _, value, _ ->
+                if (!syncingUi) {
+                    val percent = value.toInt()
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, percent)
+                    options = options.copy(scalePercent = percent)
+                    schedulePreview()
+                }
+            }
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) = Unit
+                override fun onStopTrackingTouch(slider: Slider) {
+                    handler.removeCallbacks(previewRunnable)
+                    updatePreview(CustomIconImage.EXPORT_ICON_SIZE)
+                }
+            })
+        }
+        panel.addView(sizeSlider, LinearLayout.LayoutParams(-1, -2))
+
+        val packName = packData?.pack?.label ?: appliedPack?.pack?.label ?: document?.title?.ifBlank { null }
+            ?: getString(R.string.custom_icon_preset_default_name)
+        val styleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val styleText = label(
+            when (origin) {
+                StyleOrigin.SAVED_PRESET -> getString(R.string.custom_icon_preset_active, packName)
+                StyleOrigin.AUTO_MATCHED -> getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                StyleOrigin.DEFAULT -> ""
+            },
+            12f,
+            muted = true,
+        )
+        styleRow.addView(styleText, LinearLayout.LayoutParams(0, -2, 1f))
+        if (origin != StyleOrigin.DEFAULT || packStyle.hasSamples) {
+            val actionRes = if (packStyle.hasSamples) R.string.action_match_pack else R.string.action_reset_style
+            styleRow.addView(button(getString(actionRes), borderless = true) {
+                clearIconPreset()
+                val nextOpts = if (packStyle.hasSamples) {
+                    AiIconPromptFormatter.autoMatchOptions(prepared.analysis, packStyle)
+                } else {
+                    IconImageProcessor.Options(
+                        shape = IconImageProcessor.IconShape.ORIGINAL,
+                        fit = if (prepared.analysis.hasTransparency) IconImageProcessor.FitMode.FIT else IconImageProcessor.FitMode.FILL,
+                        scalePercent = 100,
+                        removeBackground = false,
+                        trimTransparent = false,
+                    )
+                }
+                syncingUi = true
+                try {
+                    options = nextOpts
+                    shapeChips[nextOpts.shape]?.isChecked = true
+                    fitChips[nextOpts.fit]?.isChecked = true
+                    removeBgSwitch?.isChecked = nextOpts.removeBackground
+                    trimSwitch.isChecked = nextOpts.trimTransparent
+                    sizeSlider.value = nextOpts.scalePercent.toFloat().coerceIn(60f, 120f)
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, nextOpts.scalePercent)
+                    if (packStyle.hasSamples) {
+                        styleText.text = getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                    } else {
+                        styleRow.visibility = View.GONE
+                    }
+                } finally {
+                    syncingUi = false
+                }
+                handler.removeCallbacks(previewRunnable)
+                updatePreview(CustomIconImage.EXPORT_ICON_SIZE)
+            }, LinearLayout.LayoutParams(-2, dp(48)))
+            panel.addView(styleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.sheet_icon_for_title, target.label))
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(R.string.action_use_icon) { _, _ ->
+                saveCustomIconSelection(target, prepared, options, nextTarget = null)
+            }
+            .apply {
+                if (nextMissing != null) {
+                    setNeutralButton(R.string.action_use_and_next) { _, _ ->
+                        saveCustomIconSelection(target, prepared, options, nextTarget = nextMissing)
+                    }
+                } else {
+                    setNeutralButton(R.string.action_pick_another) { _, _ -> pickCustomIconImage(target) }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+
+        val headerActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        if (allowChangeTarget) {
+            headerActions.addView(button(getString(R.string.action_change_app), borderless = true) {
+                handedOff = true
+                dialog.dismiss()
+                chooseTargetForCustomImage(prepared, sampleIcons, packStyle)
+            }, LinearLayout.LayoutParams(-2, dp(48)))
+        }
+        if (nextMissing != null) {
+            headerActions.addView(button(getString(R.string.action_pick_another), borderless = true) {
+                dialog.dismiss()
+                pickCustomIconImage(target)
+            }, LinearLayout.LayoutParams(-2, dp(48)))
+        }
+        if (headerActions.childCount > 0) {
+            panel.addView(headerActions, 0, LinearLayout.LayoutParams(-1, -2))
+        }
+
+        activeCustomDialog = dialog
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(previewRunnable)
+            if (activeCustomDialog === dialog) activeCustomDialog = null
+            if (!isChangingConfigurations && !handedOff && vm.pendingCustomDialog === retainedState) {
+                vm.pendingCustomDialog = null
+            }
+            previewImage.setImageDrawable(null)
+            homeLiveView?.setImageDrawable(null)
+            currentPreview?.let { if (!it.isRecycled) it.recycle() }
+            currentPreview = null
+            if (!handedOff) sampleIcons.forEach { if (!it.isRecycled) it.recycle() }
+        }
+        updatePreview(CustomIconImage.EXPORT_ICON_SIZE)
+        dialog.show()
+    }
+
+    private fun openBatchAiPicker() {
+        val defaults = defaultMappings()
+        val missing = apps.filter { appIconState(it, defaults).needsIcon }
+        val candidates = if (missing.isNotEmpty()) missing else apps
+        if (candidates.isEmpty()) {
+            status.setText(R.string.summary_no_apps_match)
+            return
+        }
+        var gridCols = 2
+        var gridRows = 2
+        val maxApps = { gridCols * gridRows }
+        val selected = linkedSetOf<String>()
+        candidates.take(4).forEach { selected += it.packageName }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        panel.addView(label(getString(R.string.batch_ai_picker_intro), 13f, muted = true),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val sizeGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val counterLabel = label("", 13f, muted = true, bold = true)
+        val checkBoxes = LinkedHashMap<String, CheckBox>()
+        fun syncUi() {
+            val limit = maxApps()
+            while (selected.size > limit) selected.remove(selected.last())
+            counterLabel.text = getString(R.string.batch_ai_selected_count, selected.size, limit)
+            checkBoxes.forEach { (pkg, box) ->
+                val checked = pkg in selected
+                if (box.isChecked != checked) box.isChecked = checked
+                box.isEnabled = checked || selected.size < limit
+            }
+        }
+        fun sizeChip(textRes: Int, side: Int): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId()
+                setText(textRes)
+                isCheckable = true
+                isChecked = gridCols == side
+                setOnClickListener {
+                    gridCols = side
+                    gridRows = side
+                    if (selected.isEmpty()) candidates.take(maxApps()).forEach { selected += it.packageName }
+                    else if (selected.size < maxApps()) {
+                        for (app in candidates) {
+                            if (selected.size >= maxApps()) break
+                            selected += app.packageName
+                        }
+                    }
+                    syncUi()
+                }
+            }
+        sizeGroup.addView(sizeChip(R.string.batch_ai_grid_2x2, 2))
+        sizeGroup.addView(sizeChip(R.string.batch_ai_grid_3x3, 3))
+        panel.addView(sizeGroup, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val countRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        countRow.addView(counterLabel, LinearLayout.LayoutParams(0, -2, 1f))
+        countRow.addView(button(getString(R.string.batch_ai_select_first), borderless = true) {
+            selected.clear()
+            candidates.take(maxApps()).forEach { selected += it.packageName }
+            syncUi()
+        }, LinearLayout.LayoutParams(-2, dp(48)))
+        panel.addView(countRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+
+        candidates.forEach { app ->
+            val box = CheckBox(this).apply {
+                text = "${app.label}\n${app.packageName}"
+                textSize = 13f
+                isChecked = app.packageName in selected
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) {
+                        if (selected.size < maxApps()) selected += app.packageName
+                        else isChecked = false
+                    } else {
+                        selected -= app.packageName
+                    }
+                    syncUi()
+                }
+            }
+            checkBoxes[app.packageName] = box
+            panel.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        }
+        syncUi()
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_batch_ai_picker_title)
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(R.string.action_build_prompt) { _, _ ->
+                val chosenApps = candidates.filter { it.packageName in selected }
+                if (chosenApps.size == 1) {
+                    openAiIconAssistant(chosenApps.first())
+                } else if (chosenApps.size >= 2) {
+                    prepareBatchAiPrompt(chosenApps, gridCols, gridRows)
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun prepareBatchAiPrompt(selectedApps: List<ApplicationTarget>, cols: Int, rows: Int) {
+        val activePack = if (document == null) packData else appliedPack
+        val sourceDoc = document
+        val styleSourceLabel = activePack?.pack?.label ?: sourceDoc?.title?.ifBlank { null }
+        val installedList = apps.map { it.packageName }
+        setBusy(true, getString(R.string.status_preparing_ai_prompt))
+        vm.runBackground(R.string.error_ai_prompt_failed) { vmRef, appCtx ->
+            val appEntries = selectedApps.map { app ->
+                val icon = originalAppIcon(app.packageName, 160)
+                    ?: runCatching { drawIcon(appCtx.packageManager.getApplicationIcon(app.packageName), 160) }.getOrNull()
+                app.label to icon
+            }
+            val excludedPkgs = selectedApps.mapTo(hashSetOf()) { it.packageName }
+            val sampleIcons = loadReferenceBitmaps(
+                vmRef = vmRef,
+                activePack = activePack,
+                sourceDoc = sourceDoc,
+                installedPackages = installedList.filter { it !in excludedPkgs },
+                excludePackage = "",
+                count = 9,
+                size = 192,
+                excludePackages = excludedPkgs,
+            )
+            val pixelSamples = sampleIcons.map { bmp ->
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                AiIconPromptFormatter.PixelBitmap(pixels, bmp.width, bmp.height)
+            }
+            val styleProfile = AiIconPromptFormatter.analyzeStyle(pixelSamples)
+            val sheet = AiStyleSheetRenderer.renderBatch(appEntries, styleSourceLabel, sampleIcons, cols, rows)
+            val sheetBytes = AiStyleSheetRenderer.encodePng(sheet)
+            val shareDir = File(appCtx.cacheDir, "ai-share").apply {
+                if (!isDirectory && !mkdirs()) throw userFailure(appCtx, R.string.error_storage_unavailable)
+                val cutoff = System.currentTimeMillis() - AI_SHARE_RETENTION_MS
+                listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
+            }
+            val sheetFile = File(shareDir, "icon-batch-reference-${System.currentTimeMillis()}.png")
+            sheetFile.writeBytes(sheetBytes)
+
+            val scale = (520f / maxOf(sheet.width, sheet.height)).coerceAtMost(1f)
+            val preview = if (scale >= 1f) sheet else Bitmap.createScaledBitmap(
+                sheet,
+                (sheet.width * scale).toInt().coerceAtLeast(1),
+                (sheet.height * scale).toInt().coerceAtLeast(1),
+                true,
+            ).also { sheet.recycle() }
+            appEntries.forEach { (_, bmp) -> bmp?.let { if (!it.isRecycled) it.recycle() } }
+            sampleIcons.forEach { if (!it.isRecycled) it.recycle() }
+
+            val defaultPrompt = AiIconPromptFormatter.buildBatchPrompt(
+                apps = selectedApps.map { AiIconPromptFormatter.BatchAppItem(it.packageName, it.label, it.categories) },
+                gridCols = cols,
+                gridRows = rows,
+                packLabel = styleSourceLabel,
+                style = styleProfile,
+                hasReferenceImage = true,
+            )
+            vmRef.dispatchUi(onClearedDiscard = { if (!preview.isRecycled) preview.recycle() }) { host ->
+                host.setBusy(false, "")
+                host.showBatchAiPromptDialog(selectedApps, cols, rows, sheetFile, preview, defaultPrompt, styleSourceLabel)
+            }
+        }
+    }
+
+    private fun showBatchAiPromptDialog(
+        selectedApps: List<ApplicationTarget>,
+        cols: Int,
+        rows: Int,
+        sheetFile: File,
+        previewBitmap: Bitmap,
+        defaultPrompt: String,
+        styleSourceLabel: String?,
+    ) {
+        val batch = MainViewModel.PendingAiBatch(selectedApps.map { it.packageName }, cols, rows)
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        panel.addView(
+            label(
+                if (styleSourceLabel.isNullOrBlank()) getString(R.string.batch_ai_prompt_intro_generic, selectedApps.size, cols, rows)
+                else getString(R.string.batch_ai_prompt_intro, selectedApps.size, cols, rows, styleSourceLabel),
+                13f,
+                muted = true,
+            ),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) },
+        )
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            setImageBitmap(previewBitmap)
+            contentDescription = getString(R.string.ai_prompt_preview_description)
+        }
+        val imageCard = MaterialCardView(this).apply {
+            cardElevation = 0f
+            radius = dp(16).toFloat()
+            strokeWidth = 0
+            setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerHigh))
+            addView(image, FrameLayout.LayoutParams(-1, -2))
+        }
+        panel.addView(imageCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val promptLayout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
+            hint = getString(R.string.ai_prompt_field_hint)
+        }
+        val promptInput = TextInputEditText(promptLayout.context).apply {
+            textSize = 13f
+            minLines = 6
+            maxLines = 12
+            gravity = Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText(defaultPrompt)
+        }
+        promptLayout.addView(promptInput)
+        panel.addView(promptLayout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        panel.addView(label(getString(R.string.batch_ai_prompt_tip), 12f, muted = true))
+
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+        fun rememberBatch() {
+            vm.lastAiBatch = batch
+            vm.lastAiShareMode = AI_SHARE_MODE_BATCH
+            persist()
+            updateAppList()
+        }
+        fun copyPrompt(text: String) {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(getString(R.string.ai_prompt_clipboard_label), text))
+        }
+
+        panel.addView(button(getString(R.string.action_import_ai_grid), tonal = true) {
+            rememberBatch()
+            dialogRef?.dismiss()
+            pickAiGridImage()
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.dialog_batch_ai_prompt_title, selectedApps.size))
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(R.string.action_share_to_ai) { _, _ ->
+                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                rememberBatch()
+                copyPrompt(promptText)
+                val subject = getString(R.string.batch_ai_share_subject, selectedApps.size)
+                val shareIntent = if (sheetFile.isFile) {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sheetFile)
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, promptText)
+                        clipData = ClipData.newUri(contentResolver, subject, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, promptText)
+                    }
+                }
+                runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
+                    .onFailure { status.setText(R.string.status_share_unavailable) }
+                    .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
+            }
+            .setNeutralButton(R.string.action_copy_prompt) { _, _ ->
+                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                rememberBatch()
+                copyPrompt(promptText)
+                status.setText(R.string.status_ai_prompt_copied)
+            }
+            .setNegativeButton(R.string.action_close, null)
+            .create()
+        dialogRef = dialog
+        dialog.setOnDismissListener {
+            image.setImageDrawable(null)
+            if (!previewBitmap.isRecycled) previewBitmap.recycle()
+        }
+        dialog.show()
+    }
+
+    private fun pickAiGridImage() {
+        val picker = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+        }
+        val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { addCategory(Intent.CATEGORY_OPENABLE); type = "image/*" }
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(picker, PICK_AI_GRID) }
+            .recoverCatching { startActivityForResult(fallback, PICK_AI_GRID) }
+            .onFailure { status.setText(R.string.status_picker_unavailable) }
+    }
+
+    private fun importAiGridImage(uri: Uri, batch: MainViewModel.PendingAiBatch) {
+        val byPkg = targets().associateBy { it.packageName }
+        val slotTargets: List<ApplicationTarget?> = batch.packages.map { byPkg[it] }
+        if (slotTargets.all { it == null }) {
+            importCustomIcon(uri, null, allowChangeTarget = true)
+            return
+        }
+        val activePack = if (document == null) packData else appliedPack
+        val sourceDoc = document
+        val installedList = apps.map { it.packageName }
+        val excludedPkgs = batch.packages.toSet()
+        setBusy(true, getString(R.string.status_slicing_ai_grid))
+        vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+            val decoded = try {
+                CustomIconImage.decodeSource(open = {
+                    appCtx.contentResolver.openInputStream(uri) ?: throw userFailure(appCtx, R.string.error_file_unreadable)
+                }, maxSide = CustomIconImage.BATCH_GRID_MAX_SIDE)
+            } catch (_: SecurityException) {
+                throw userFailure(appCtx, R.string.error_file_unavailable)
+            } catch (_: java.io.FileNotFoundException) {
+                throw userFailure(appCtx, R.string.error_file_unavailable)
+            } ?: throw userFailure(appCtx, R.string.error_custom_icon_unreadable)
+            val prepared = CustomIconImage.PreparedSource.fromBitmap(decoded)
+            val packStyle = resolvePackStyle(vmRef, activePack, sourceDoc, installedList, excludedPkgs)
+            vmRef.dispatchUi { host ->
+                host.setBusy(false, "")
+                host.showBatchGridImporter(prepared, slotTargets, batch.cols, batch.rows, packStyle)
+            }
+        }
+    }
+
+    private fun showBatchGridImporter(
+        gridPrepared: CustomIconImage.PreparedSource,
+        slotTargets: List<ApplicationTarget?>,
+        cols: Int,
+        rows: Int,
+        packStyle: AiIconPromptFormatter.PackStyleProfile = AiIconPromptFormatter.analyzeStyle(emptyList()),
+        initialOverrideOptions: IconImageProcessor.Options? = null,
+        initialAutoAlign: Boolean = true,
+        initialChecked: BooleanArray? = null,
+    ) {
+        var autoAlignCells = initialAutoAlign
+        var cellSources = gridPrepared.sliceGrid(cols, rows, slotTargets.size, autoAlignCells)
+        val (loadedOptions, origin) = loadIconPreset(gridPrepared.analysis, packStyle)
+        var options = initialOverrideOptions ?: loadedOptions
+        val checked = if (initialChecked != null && initialChecked.size == slotTargets.size) {
+            BooleanArray(slotTargets.size) { i -> initialChecked[i] && slotTargets[i] != null }
+        } else {
+            BooleanArray(slotTargets.size) { i -> slotTargets[i] != null }
+        }
+        val assignedTargets = slotTargets.toMutableList()
+        val retainedState = MainViewModel.PendingCustomDialog.BatchGrid(
+            gridPrepared = gridPrepared,
+            packages = assignedTargets.map { it?.packageName }.toMutableList(),
+            cols = cols,
+            rows = rows,
+            autoAlignCells = autoAlignCells,
+            checked = checked,
+            options = options,
+            packStyle = packStyle,
+        )
+        vm.pendingCustomDialog = retainedState
+        var handedOff = false
+        var applied = false
+        var syncingUi = false
+        var currentPreviews: List<Bitmap> = emptyList()
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        topRow.addView(label(getString(R.string.batch_grid_intro, slotTargets.size, cols, rows), 13f, muted = true),
+            LinearLayout.LayoutParams(0, -2, 1f))
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+        topRow.addView(button(getString(R.string.action_use_as_single_icon), borderless = true) {
+            handedOff = true
+            vm.lastAiShareMode = ""
+            persist()
+            dialogRef?.dismiss()
+            chooseTargetForCustomImage(gridPrepared, emptyList(), packStyle)
+        }, LinearLayout.LayoutParams(-2, dp(48)))
+        panel.addView(topRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        val cellImages = ArrayList<ImageView>(slotTargets.size)
+        val cellButtons = ArrayList<TextView>(slotTargets.size)
+        val cellChecks = ArrayList<CheckBox>(slotTargets.size)
+        val gridContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        fun syncApplyButton() {
+            val count = assignedTargets.indices.count { checked[it] && assignedTargets[it] != null }
+            dialogRef?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+                text = resources.getQuantityString(R.plurals.action_apply_n_icons, count, count)
+                isEnabled = count > 0
+            }
+        }
+
+        fun updatePreviews(size: Int = CustomIconImage.LIVE_PREVIEW_SIZE) {
+            retainedState.options = options
+            retainedState.autoAlignCells = autoAlignCells
+            val previous = currentPreviews
+            val nextList = ArrayList<Bitmap>(cellSources.size)
+            cellSources.forEachIndexed { index, cell ->
+                val effectiveOptions = if (cell.analysis.hasTransparency) options.copy(removeBackground = false) else options
+                val bmp = cell.renderBitmap(size, effectiveOptions)
+                nextList += bmp
+                cellImages[index].setImageBitmap(bmp)
+            }
+            currentPreviews = nextList
+            previous.forEach { if (!it.isRecycled) it.recycle() }
+        }
+        val previewRunnable = Runnable { if (!isDestroyed && !isFinishing) updatePreviews() }
+        fun schedulePreview() {
+            handler.removeCallbacks(previewRunnable)
+            handler.postDelayed(previewRunnable, 90L)
+        }
+
+        fun syncCellLabel(index: Int) {
+            val app = assignedTargets[index]
+            cellButtons[index].text = app?.label ?: getString(R.string.batch_queue_tap_to_pick)
+            cellButtons[index].setTextColor(color(if (app != null) com.google.android.material.R.attr.colorOnSurface else com.google.android.material.R.attr.colorOnSurfaceVariant))
+            cellImages[index].contentDescription = app?.label ?: "#${index + 1}"
+            cellChecks[index].isEnabled = app != null
+            if (cellChecks[index].isChecked != (checked[index] && app != null)) {
+                cellChecks[index].isChecked = checked[index] && app != null
+            }
+            retainedState.packages[index] = app?.packageName
+        }
+
+        val numRows = (slotTargets.size + cols - 1) / cols
+        for (r in 0 until numRows) {
+            val rowLayout = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            for (c in 0 until cols) {
+                val index = r * cols + c
+                val cellCard = MaterialCardView(this).apply {
+                    cardElevation = 0f
+                    radius = dp(14).toFloat()
+                    strokeWidth = 0
+                    setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerLow))
+                }
+                if (index < slotTargets.size) {
+                    val colBox = LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL
+                        gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(dp(6), dp(6), dp(6), dp(8))
+                    }
+                    val cb = CheckBox(this).apply {
+                        text = "#${index + 1}"
+                        textSize = 11f
+                        isEnabled = assignedTargets[index] != null
+                        isChecked = checked[index] && assignedTargets[index] != null
+                        setOnCheckedChangeListener { _, isChecked ->
+                            if (assignedTargets[index] != null) checked[index] = isChecked else if (isChecked) this.isChecked = false
+                            syncApplyButton()
+                        }
+                    }
+                    cellChecks += cb
+                    colBox.addView(cb, LinearLayout.LayoutParams(-2, dp(32)))
+                    val iv = ImageView(this).apply {
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                        background = CustomIconImage.checkerboardDrawable(this@MainActivity, tileDp = 6, cornerDp = 12)
+                        contentDescription = assignedTargets[index]?.label ?: "#${index + 1}"
+                    }
+                    cellImages += iv
+                    colBox.addView(iv, LinearLayout.LayoutParams(dp(64), dp(64)).apply { topMargin = dp(4) })
+                    val appLabelView = label(
+                        assignedTargets[index]?.label ?: getString(R.string.batch_queue_tap_to_pick),
+                        12f,
+                        muted = assignedTargets[index] == null,
+                        bold = true,
+                    ).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                        setPadding(dp(2), dp(6), dp(2), dp(2))
+                        setOnClickListener {
+                            val defaults = defaultMappings()
+                            visualSheet(
+                                title = getString(R.string.sheet_choose_app_title),
+                                subtitle = "#${index + 1}",
+                                grid = false,
+                                items = { query ->
+                                    val states = HashMap<String, AppIconState>()
+                                    fun state(t: ApplicationTarget) = states.getOrPut(t.packageName) { appIconState(t, defaults) }
+                                    val ranked = query.rank(targets()) { listOf(searchText(it.label), searchText(it.packageName)) }
+                                    (if (query.isBlank) ranked.sortedWith(compareBy<ApplicationTarget> { !state(it).needsIcon }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }) else ranked)
+                                        .map { t -> VisualItem(t.packageName, t.label, t.packageName, appIconKey(t.packageName), null, state(t).status, state(t).needsIcon || state(t).unthemeable) }
+                                },
+                                onSelect = { item ->
+                                    targets().firstOrNull { it.packageName == item.key }?.let { picked ->
+                                        assignedTargets.indices.forEach { other ->
+                                            if (other != index && assignedTargets[other]?.packageName == picked.packageName) {
+                                                assignedTargets[other] = null
+                                                checked[other] = false
+                                                syncCellLabel(other)
+                                            }
+                                        }
+                                        assignedTargets[index] = picked
+                                        checked[index] = true
+                                        syncCellLabel(index)
+                                        syncApplyButton()
+                                    }
+                                },
+                            )
+                        }
+                    }
+                    cellButtons += appLabelView
+                    colBox.addView(appLabelView, LinearLayout.LayoutParams(-1, -2))
+                    cellCard.addView(colBox)
+                    rowLayout.addView(cellCard, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    })
+                } else {
+                    rowLayout.addView(View(this), LinearLayout.LayoutParams(0, 0, 1f).apply {
+                        setMargins(dp(4), dp(4), dp(4), dp(4))
+                    })
+                }
+            }
+            gridContainer.addView(rowLayout, LinearLayout.LayoutParams(-1, -2))
+        }
+        panel.addView(gridContainer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
+
+        val autoAlignSwitch = MaterialSwitch(this).apply {
+            setText(R.string.batch_grid_auto_align)
+            isChecked = autoAlignCells
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!syncingUi) {
+                    autoAlignCells = isChecked
+                    cellSources = gridPrepared.sliceGrid(cols, rows, slotTargets.size, autoAlignCells)
+                    updatePreviews()
+                }
+            }
+        }
+        panel.addView(autoAlignSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        panel.addView(label(getString(R.string.custom_icon_shape_label), 13f, muted = true, bold = true))
+        val shapeGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val shapeChips = linkedMapOf<IconImageProcessor.IconShape, Chip>()
+        fun shapeChip(textRes: Int, shape: IconImageProcessor.IconShape): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId(); setText(textRes); isCheckable = true; isChecked = options.shape == shape
+                setOnClickListener { if (!syncingUi) { options = options.copy(shape = shape); updatePreviews() } }
+            }.also { shapeChips[shape] = it }
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_original, IconImageProcessor.IconShape.ORIGINAL))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_rounded, IconImageProcessor.IconShape.ROUNDED))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_circle, IconImageProcessor.IconShape.CIRCLE))
+        panel.addView(shapeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(8) })
+
+        panel.addView(label(getString(R.string.custom_icon_fit_label), 13f, muted = true, bold = true))
+        val fitGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val fitChips = linkedMapOf<IconImageProcessor.FitMode, Chip>()
+        fun fitChip(textRes: Int, fit: IconImageProcessor.FitMode): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId(); setText(textRes); isCheckable = true; isChecked = options.fit == fit
+                setOnClickListener { if (!syncingUi) { options = options.copy(fit = fit); updatePreviews() } }
+            }.also { fitChips[fit] = it }
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fill, IconImageProcessor.FitMode.FILL))
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fit, IconImageProcessor.FitMode.FIT))
+        panel.addView(fitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
+
+        val removeBgSwitch = MaterialSwitch(this).apply {
+            setText(R.string.custom_icon_remove_background)
+            isChecked = options.removeBackground
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!syncingUi) { options = options.copy(removeBackground = isChecked); updatePreviews() }
+            }
+        }
+        panel.addView(removeBgSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val trimSwitch = MaterialSwitch(this).apply {
+            setText(R.string.custom_icon_trim_padding)
+            isChecked = options.trimTransparent
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!syncingUi) { options = options.copy(trimTransparent = isChecked); updatePreviews() }
+            }
+        }
+        panel.addView(trimSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val sizeLabel = label(getString(R.string.custom_icon_size_label, options.scalePercent), 13f, muted = true, bold = true)
+        panel.addView(sizeLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        val sizeSlider = Slider(this).apply {
+            valueFrom = 60f; valueTo = 120f; stepSize = 1f; value = options.scalePercent.toFloat().coerceIn(60f, 120f)
+            addOnChangeListener { _, value, _ ->
+                if (!syncingUi) {
+                    val percent = value.toInt()
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, percent)
+                    options = options.copy(scalePercent = percent)
+                    schedulePreview()
+                }
+            }
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) = Unit
+                override fun onStopTrackingTouch(slider: Slider) {
+                    handler.removeCallbacks(previewRunnable)
+                    updatePreviews()
+                }
+            })
+        }
+        panel.addView(sizeSlider, LinearLayout.LayoutParams(-1, -2))
+
+        val packName = packData?.pack?.label ?: appliedPack?.pack?.label ?: document?.title?.ifBlank { null }
+            ?: getString(R.string.custom_icon_preset_default_name)
+        if (origin != StyleOrigin.DEFAULT || packStyle.hasSamples) {
+            val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val styleText = label(
+                when (origin) {
+                    StyleOrigin.SAVED_PRESET -> getString(R.string.custom_icon_preset_active, packName)
+                    StyleOrigin.AUTO_MATCHED -> getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                    StyleOrigin.DEFAULT -> ""
+                },
+                12f, muted = true,
+            )
+            styleRow.addView(styleText, LinearLayout.LayoutParams(0, -2, 1f))
+            val actionRes = if (packStyle.hasSamples) R.string.action_match_pack else R.string.action_reset_style
+            styleRow.addView(button(getString(actionRes), borderless = true) {
+                clearIconPreset()
+                val nextOpts = if (packStyle.hasSamples) {
+                    AiIconPromptFormatter.autoMatchOptions(gridPrepared.analysis, packStyle)
+                } else {
+                    IconImageProcessor.Options(IconImageProcessor.IconShape.ORIGINAL, IconImageProcessor.FitMode.FILL, 100, false, trimTransparent = false)
+                }
+                syncingUi = true
+                try {
+                    options = nextOpts
+                    shapeChips[nextOpts.shape]?.isChecked = true
+                    fitChips[nextOpts.fit]?.isChecked = true
+                    removeBgSwitch.isChecked = nextOpts.removeBackground
+                    trimSwitch.isChecked = nextOpts.trimTransparent
+                    sizeSlider.value = nextOpts.scalePercent.toFloat().coerceIn(60f, 120f)
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, nextOpts.scalePercent)
+                    if (packStyle.hasSamples) styleText.text = getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                    else styleRow.visibility = View.GONE
+                } finally { syncingUi = false }
+                handler.removeCallbacks(previewRunnable)
+                updatePreviews()
+            }, LinearLayout.LayoutParams(-2, dp(48)))
+            panel.addView(styleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        }
+
+        val initialCount = assignedTargets.indices.count { checked[it] && assignedTargets[it] != null }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_batch_grid_title)
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(resources.getQuantityString(R.plurals.action_apply_n_icons, initialCount, initialCount)) { _, _ ->
+                applied = true
+                val chosenOptions = options
+                val jobs = assignedTargets.indices.mapNotNull { i ->
+                    val app = assignedTargets[i]
+                    if (checked[i] && app != null) app to cellSources[i] else null
+                }
+                if (jobs.isEmpty()) return@setPositiveButton
+                saveIconPreset(chosenOptions)
+                setBusy(true, getString(R.string.status_saving_custom_icon))
+                vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+                    val saved = ArrayList<Pair<ApplicationTarget, String>>(jobs.size)
+                    var skippedBlank = 0
+                    for ((app, cell) in jobs) {
+                        val effectiveOptions = if (cell.analysis.hasTransparency) chosenOptions.copy(removeBackground = false) else chosenOptions
+                        val png = cell.renderPng(effectiveOptions)
+                        if (png == null) { skippedBlank++; continue }
+                        saved += app to writeCustomIconPng(vmRef, appCtx, png)
+                    }
+                    vmRef.dispatchUi { host ->
+                        saved.forEach { (app, fileName) ->
+                            host.failedIcons.remove("custom:$fileName")
+                            host.choices[app.packageName] = MainViewModel.Choice.customImage(fileName)
+                            host.removedPackages.remove(app.packageName)
+                        }
+                        vmRef.lastAiBatch = null
+                        vmRef.lastAiShareMode = ""
+                        host.saveSession(); host.persist(); host.refreshUi()
+                        val msg = if (skippedBlank > 0) {
+                            host.getString(R.string.status_batch_icons_applied_skipped, saved.size, skippedBlank)
+                        } else {
+                            host.resources.getQuantityString(R.plurals.status_batch_icons_applied, saved.size, saved.size)
+                        }
+                        host.setBusy(false, msg)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        dialogRef = dialog
+        activeCustomDialog = dialog
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(previewRunnable)
+            if (activeCustomDialog === dialog) activeCustomDialog = null
+            if (!isChangingConfigurations) {
+                if (!handedOff && vm.pendingCustomDialog === retainedState) vm.pendingCustomDialog = null
+                if (!applied) {
+                    vm.lastAiShareMode = ""
+                    persist()
+                }
+            }
+            cellImages.forEach { it.setImageDrawable(null) }
+            currentPreviews.forEach { if (!it.isRecycled) it.recycle() }
+            currentPreviews = emptyList()
+        }
+        updatePreviews()
+        dialog.show()
+        syncApplyButton()
+    }
+
+    private fun pickMultipleCustomIcons() {
+        val picker = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES).apply {
+                type = "image/*"
+                putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit().coerceIn(2, ShareIconActivity.MAX_SHARED_IMAGES))
+            }
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+        }
+        val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION")
+        runCatching { startActivityForResult(picker, PICK_MULTIPLE_CUSTOM_ICONS) }
+            .recoverCatching { startActivityForResult(fallback, PICK_MULTIPLE_CUSTOM_ICONS) }
+            .onFailure { status.setText(R.string.status_picker_unavailable) }
+    }
+
+    private data class BatchQueueItem(
+        val displayName: String,
+        val source: CustomIconImage.PreparedSource,
+        var target: ApplicationTarget?,
+    )
+
+    private fun importMultipleCustomIcons(uris: List<Uri>) {
+        val bounded = uris.distinct().take(ShareIconActivity.MAX_SHARED_IMAGES)
+        if (bounded.isEmpty()) return
+        if (bounded.size == 1) {
+            importCustomIcon(bounded.first(), null, allowChangeTarget = true)
+            return
+        }
+        val defaults = defaultMappings()
+        val allTargets = targets()
+        val activePack = if (document == null) packData else appliedPack
+        val sourceDoc = document
+        val installedList = apps.map { it.packageName }
+        val candidateApps = allTargets.map { target ->
+            BatchIconMatcher.CandidateApp(
+                packageName = target.packageName,
+                label = target.label,
+                needsIcon = appIconState(target, defaults).needsIcon,
+            )
+        }
+        setBusy(true, getString(R.string.status_loading_batch_images, bounded.size))
+        vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+            val decodedItems = ArrayList<Pair<String, CustomIconImage.PreparedSource>>(bounded.size)
+            for (uri in bounded) {
+                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                val bmp = runCatching {
+                    CustomIconImage.decodeSource(open = {
+                        appCtx.contentResolver.openInputStream(uri) ?: throw userFailure(appCtx, R.string.error_file_unreadable)
+                    }, maxSide = CustomIconImage.BATCH_SOURCE_MAX_SIDE)
+                }.getOrNull() ?: continue
+                val displayName = runCatching {
+                    appCtx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull() ?: uri.lastPathSegment.orEmpty()
+                decodedItems += displayName to CustomIconImage.PreparedSource.fromBitmap(bmp)
+            }
+            checkCondition(appCtx, decodedItems.isNotEmpty(), R.string.error_custom_icon_unreadable)
+            val matchedPackages = BatchIconMatcher.matchFilenames(decodedItems.map { it.first }, candidateApps)
+            val byPkg = allTargets.associateBy { it.packageName }
+            val queue = decodedItems.mapIndexed { index, (name, source) ->
+                BatchQueueItem(name, source, matchedPackages[index]?.let { byPkg[it] })
+            }
+            val packStyle = resolvePackStyle(vmRef, activePack, sourceDoc, installedList)
+            vmRef.dispatchUi { host ->
+                host.setBusy(false, "")
+                host.showBatchImageQueueDialog(queue, packStyle)
+            }
+        }
+    }
+
+    private fun showBatchImageQueueDialog(
+        items: List<BatchQueueItem>,
+        packStyle: AiIconPromptFormatter.PackStyleProfile = AiIconPromptFormatter.analyzeStyle(emptyList()),
+        initialOverrideOptions: IconImageProcessor.Options? = null,
+    ) {
+        val (loadedOptions, origin) = loadIconPreset(items.first().source.analysis, packStyle)
+        var options = initialOverrideOptions ?: loadedOptions
+        val retainedState = MainViewModel.PendingCustomDialog.BatchQueue(
+            items = items.map { MainViewModel.BatchQueueState(it.displayName, it.source, it.target?.packageName) },
+            options = options,
+            packStyle = packStyle,
+        )
+        vm.pendingCustomDialog = retainedState
+        var syncingUi = false
+        var currentPreviews: List<Bitmap> = emptyList()
+        val rowImages = ArrayList<ImageView>(items.size)
+        val rowTitles = ArrayList<TextView>(items.size)
+        val rowClearButtons = ArrayList<MaterialButton>(items.size)
+        val summaryLabel = label("", 13f, muted = true)
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+
+        fun syncCounts() {
+            val assigned = items.count { it.target != null }
+            summaryLabel.text = getString(R.string.batch_queue_summary, items.size, assigned)
+            dialogRef?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
+                text = resources.getQuantityString(R.plurals.action_apply_n_icons, assigned, assigned)
+                isEnabled = assigned > 0
+            }
+        }
+
+        fun updatePreviews() {
+            retainedState.options = options
+            val previous = currentPreviews
+            val next = ArrayList<Bitmap>(items.size)
+            items.forEachIndexed { index, item ->
+                val effective = if (item.source.analysis.hasTransparency) options.copy(removeBackground = false) else options
+                val bmp = item.source.renderBitmap(CustomIconImage.LIVE_PREVIEW_SIZE, effective)
+                next += bmp
+                rowImages[index].setImageBitmap(bmp)
+            }
+            currentPreviews = next
+            previous.forEach { if (!it.isRecycled) it.recycle() }
+        }
+        val previewRunnable = Runnable { if (!isDestroyed && !isFinishing) updatePreviews() }
+        fun schedulePreview() {
+            handler.removeCallbacks(previewRunnable)
+            handler.postDelayed(previewRunnable, 90L)
+        }
+
+        fun syncRowLabel(index: Int) {
+            val app = items[index].target
+            retainedState.items[index].targetPackage = app?.packageName
+            rowTitles[index].text = app?.label ?: getString(R.string.batch_queue_tap_to_pick)
+            rowTitles[index].setTextColor(color(if (app != null) com.google.android.material.R.attr.colorOnSurface else com.google.android.material.R.attr.colorOnSurfaceVariant))
+            rowTitles[index].setTypeface(null, if (app != null) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+            rowClearButtons[index].visibility = if (app != null) View.VISIBLE else View.GONE
+        }
+
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+        }
+        panel.addView(summaryLabel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+
+        panel.addView(label(getString(R.string.custom_icon_shape_label), 13f, muted = true, bold = true))
+        val shapeGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val shapeChips = linkedMapOf<IconImageProcessor.IconShape, Chip>()
+        fun shapeChip(textRes: Int, shape: IconImageProcessor.IconShape): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId(); setText(textRes); isCheckable = true; isChecked = options.shape == shape
+                setOnClickListener { if (!syncingUi) { options = options.copy(shape = shape); updatePreviews() } }
+            }.also { shapeChips[shape] = it }
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_original, IconImageProcessor.IconShape.ORIGINAL))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_rounded, IconImageProcessor.IconShape.ROUNDED))
+        shapeGroup.addView(shapeChip(R.string.custom_icon_shape_circle, IconImageProcessor.IconShape.CIRCLE))
+        panel.addView(shapeGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(6) })
+
+        panel.addView(label(getString(R.string.custom_icon_fit_label), 13f, muted = true, bold = true))
+        val fitGroup = ChipGroup(this).apply {
+            isSingleSelection = true
+            isSelectionRequired = true
+            chipSpacingHorizontal = dp(8)
+        }
+        val fitChips = linkedMapOf<IconImageProcessor.FitMode, Chip>()
+        fun fitChip(textRes: Int, fit: IconImageProcessor.FitMode): Chip =
+            Chip(this, null, com.google.android.material.R.attr.chipStyle).apply {
+                id = View.generateViewId(); setText(textRes); isCheckable = true; isChecked = options.fit == fit
+                setOnClickListener { if (!syncingUi) { options = options.copy(fit = fit); updatePreviews() } }
+            }.also { fitChips[fit] = it }
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fill, IconImageProcessor.FitMode.FILL))
+        fitGroup.addView(fitChip(R.string.custom_icon_fit_fit, IconImageProcessor.FitMode.FIT))
+        panel.addView(fitGroup, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4); bottomMargin = dp(4) })
+
+        val removeBgSwitch = MaterialSwitch(this).apply {
+            setText(R.string.custom_icon_remove_background)
+            isChecked = options.removeBackground
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!syncingUi) { options = options.copy(removeBackground = isChecked); updatePreviews() }
+            }
+        }
+        panel.addView(removeBgSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val trimSwitch = MaterialSwitch(this).apply {
+            setText(R.string.custom_icon_trim_padding)
+            isChecked = options.trimTransparent
+            setOnCheckedChangeListener { _, isChecked ->
+                if (!syncingUi) { options = options.copy(trimTransparent = isChecked); updatePreviews() }
+            }
+        }
+        panel.addView(trimSwitch, LinearLayout.LayoutParams(-1, dp(48)))
+
+        val sizeLabel = label(getString(R.string.custom_icon_size_label, options.scalePercent), 13f, muted = true, bold = true)
+        panel.addView(sizeLabel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        val sizeSlider = Slider(this).apply {
+            valueFrom = 60f; valueTo = 120f; stepSize = 1f; value = options.scalePercent.toFloat().coerceIn(60f, 120f)
+            addOnChangeListener { _, value, _ ->
+                if (!syncingUi) {
+                    val percent = value.toInt()
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, percent)
+                    options = options.copy(scalePercent = percent)
+                    schedulePreview()
+                }
+            }
+            addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+                override fun onStartTrackingTouch(slider: Slider) = Unit
+                override fun onStopTrackingTouch(slider: Slider) {
+                    handler.removeCallbacks(previewRunnable)
+                    updatePreviews()
+                }
+            })
+        }
+        panel.addView(sizeSlider, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(4) })
+
+        val packName = packData?.pack?.label ?: appliedPack?.pack?.label ?: document?.title?.ifBlank { null }
+            ?: getString(R.string.custom_icon_preset_default_name)
+        if (origin != StyleOrigin.DEFAULT || packStyle.hasSamples) {
+            val styleRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val styleText = label(
+                when (origin) {
+                    StyleOrigin.SAVED_PRESET -> getString(R.string.custom_icon_preset_active, packName)
+                    StyleOrigin.AUTO_MATCHED -> getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                    StyleOrigin.DEFAULT -> ""
+                },
+                12f, muted = true,
+            )
+            styleRow.addView(styleText, LinearLayout.LayoutParams(0, -2, 1f))
+            val actionRes = if (packStyle.hasSamples) R.string.action_match_pack else R.string.action_reset_style
+            styleRow.addView(button(getString(actionRes), borderless = true) {
+                clearIconPreset()
+                val nextOpts = if (packStyle.hasSamples) {
+                    AiIconPromptFormatter.autoMatchOptions(items.first().source.analysis, packStyle)
+                } else {
+                    IconImageProcessor.Options(IconImageProcessor.IconShape.ORIGINAL, IconImageProcessor.FitMode.FILL, 100, false, trimTransparent = false)
+                }
+                syncingUi = true
+                try {
+                    options = nextOpts
+                    shapeChips[nextOpts.shape]?.isChecked = true
+                    fitChips[nextOpts.fit]?.isChecked = true
+                    removeBgSwitch.isChecked = nextOpts.removeBackground
+                    trimSwitch.isChecked = nextOpts.trimTransparent
+                    sizeSlider.value = nextOpts.scalePercent.toFloat().coerceIn(60f, 120f)
+                    sizeLabel.text = getString(R.string.custom_icon_size_label, nextOpts.scalePercent)
+                    if (packStyle.hasSamples) styleText.text = getString(R.string.custom_icon_auto_matched, packName, packStyle.coveragePercent)
+                    else styleRow.visibility = View.GONE
+                } finally { syncingUi = false }
+                handler.removeCallbacks(previewRunnable)
+                updatePreviews()
+            }, LinearLayout.LayoutParams(-2, dp(48)))
+            panel.addView(styleRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+
+        items.forEachIndexed { index, item ->
+            val card = MaterialCardView(this).apply {
+                cardElevation = 0f
+                radius = dp(14).toFloat()
+                strokeWidth = 0
+                setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerLow))
+            }
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(8), dp(6), dp(8))
+            }
+            val iv = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                background = CustomIconImage.checkerboardDrawable(this@MainActivity, tileDp = 6, cornerDp = 12)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+            rowImages += iv
+            row.addView(iv, LinearLayout.LayoutParams(dp(56), dp(56)).apply { marginEnd = dp(12) })
+
+            val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            val titleView = label(
+                item.target?.label ?: getString(R.string.batch_queue_tap_to_pick),
+                15f,
+                muted = item.target == null,
+                bold = item.target != null,
+            ).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            }
+            rowTitles += titleView
+            labels.addView(titleView)
+            labels.addView(label(item.displayName.ifBlank { "#${index + 1}" }, 12f, muted = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            row.addView(labels, LinearLayout.LayoutParams(0, -2, 1f))
+
+            val clearBtn = button(getString(R.string.action_clear), borderless = true) {
+                item.target = null
+                syncRowLabel(index)
+                syncCounts()
+            }.apply { visibility = if (item.target != null) View.VISIBLE else View.GONE }
+            rowClearButtons += clearBtn
+            row.addView(clearBtn, LinearLayout.LayoutParams(-2, dp(48)))
+
+            card.setOnClickListener {
+                val defaults = defaultMappings()
+                visualSheet(
+                    title = getString(R.string.sheet_choose_app_for_image_title),
+                    subtitle = item.displayName.ifBlank { "#${index + 1}" },
+                    grid = false,
+                    items = { query ->
+                        val states = HashMap<String, AppIconState>()
+                        fun state(t: ApplicationTarget) = states.getOrPut(t.packageName) { appIconState(t, defaults) }
+                        val ranked = query.rank(targets()) { listOf(searchText(it.label), searchText(it.packageName)) }
+                        (if (query.isBlank) ranked.sortedWith(compareBy<ApplicationTarget> { !state(it).needsIcon }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.label }) else ranked)
+                            .map { t -> VisualItem(t.packageName, t.label, t.packageName, appIconKey(t.packageName), null, state(t).status, state(t).needsIcon || state(t).unthemeable) }
+                    },
+                    onSelect = { picked ->
+                        targets().firstOrNull { it.packageName == picked.key }?.let { app ->
+                            items.indices.forEach { other ->
+                                if (other != index && items[other].target?.packageName == app.packageName) {
+                                    items[other].target = null
+                                    syncRowLabel(other)
+                                }
+                            }
+                            item.target = app
+                            syncRowLabel(index)
+                            syncCounts()
+                        }
+                    },
+                )
+            }
+            card.addView(row)
+            panel.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        }
+
+        val initialCount = items.count { it.target != null }
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_batch_queue_title)
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(resources.getQuantityString(R.plurals.action_apply_n_icons, initialCount, initialCount)) { _, _ ->
+                val chosenOptions = options
+                val jobs = items.mapNotNull { item -> item.target?.let { app -> app to item.source } }
+                if (jobs.isEmpty()) return@setPositiveButton
+                saveIconPreset(chosenOptions)
+                setBusy(true, getString(R.string.status_saving_custom_icon))
+                vm.runBackground(R.string.error_custom_icon_failed) { vmRef, appCtx ->
+                    val saved = ArrayList<Pair<ApplicationTarget, String>>(jobs.size)
+                    var skippedBlank = 0
+                    for ((app, source) in jobs) {
+                        val effective = if (source.analysis.hasTransparency) chosenOptions.copy(removeBackground = false) else chosenOptions
+                        val png = source.renderPng(effective)
+                        if (png == null) { skippedBlank++; continue }
+                        saved += app to writeCustomIconPng(vmRef, appCtx, png)
+                    }
+                    vmRef.dispatchUi { host ->
+                        saved.forEach { (app, fileName) ->
+                            host.failedIcons.remove("custom:$fileName")
+                            host.choices[app.packageName] = MainViewModel.Choice.customImage(fileName)
+                            host.removedPackages.remove(app.packageName)
+                        }
+                        host.saveSession(); host.persist(); host.refreshUi()
+                        val msg = if (skippedBlank > 0) {
+                            host.getString(R.string.status_batch_icons_applied_skipped, saved.size, skippedBlank)
+                        } else {
+                            host.resources.getQuantityString(R.plurals.status_batch_icons_applied, saved.size, saved.size)
+                        }
+                        host.setBusy(false, msg)
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        dialogRef = dialog
+        activeCustomDialog = dialog
+        dialog.setOnDismissListener {
+            handler.removeCallbacks(previewRunnable)
+            if (activeCustomDialog === dialog) activeCustomDialog = null
+            if (!isChangingConfigurations && vm.pendingCustomDialog === retainedState) vm.pendingCustomDialog = null
+            rowImages.forEach { it.setImageDrawable(null) }
+            currentPreviews.forEach { if (!it.isRecycled) it.recycle() }
+            currentPreviews = emptyList()
+        }
+        updatePreviews()
+        dialog.show()
+        syncCounts()
+    }
+
+    private fun openAiIconAssistant(target: ApplicationTarget) {
+        val activePack = if (document == null) packData else appliedPack
+        val sourceDoc = document
+        val styleSourceLabel = activePack?.pack?.label ?: sourceDoc?.title?.ifBlank { null }
+        val installedList = apps.map { it.packageName }
+        setBusy(true, getString(R.string.status_preparing_ai_prompt))
+        vm.runBackground(R.string.error_ai_prompt_failed) { vmRef, appCtx ->
+            val original = originalAppIcon(target.packageName, 256)
+                ?: runCatching { drawIcon(appCtx.packageManager.getApplicationIcon(target.packageName), 256) }.getOrNull()
+            val sampleIcons = loadReferenceBitmaps(
+                vmRef = vmRef,
+                activePack = activePack,
+                sourceDoc = sourceDoc,
+                installedPackages = installedList,
+                excludePackage = target.packageName,
+                count = 9,
+                size = 192,
+            )
+            val pixelSamples = sampleIcons.map { bmp ->
+                val pixels = IntArray(bmp.width * bmp.height)
+                bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
+                AiIconPromptFormatter.PixelBitmap(pixels, bmp.width, bmp.height)
+            }
+            val styleProfile = AiIconPromptFormatter.analyzeStyle(pixelSamples)
+            val sheet = AiStyleSheetRenderer.render(target.label, target.packageName, original, styleSourceLabel, sampleIcons)
+            val sheetBytes = AiStyleSheetRenderer.encodePng(sheet)
+            val shareDir = File(appCtx.cacheDir, "ai-share").apply {
+                if (!isDirectory && !mkdirs()) throw userFailure(appCtx, R.string.error_storage_unavailable)
+                val cutoff = System.currentTimeMillis() - AI_SHARE_RETENTION_MS
+                listFiles()?.filter { it.isFile && it.lastModified() < cutoff }?.forEach { it.delete() }
+            }
+            val sheetFile = File(shareDir, "icon-reference-${System.currentTimeMillis()}.png")
+            sheetFile.writeBytes(sheetBytes)
+
+            val scale = (480f / maxOf(sheet.width, sheet.height)).coerceAtMost(1f)
+            val preview = if (scale >= 1f) sheet else Bitmap.createScaledBitmap(
+                sheet,
+                (sheet.width * scale).toInt().coerceAtLeast(1),
+                (sheet.height * scale).toInt().coerceAtLeast(1),
+                true,
+            ).also { sheet.recycle() }
+            original?.let { if (!it.isRecycled) it.recycle() }
+            sampleIcons.forEach { if (!it.isRecycled) it.recycle() }
+
+            val defaultPrompt = AiIconPromptFormatter.buildPrompt(
+                appLabel = target.label,
+                packageName = target.packageName,
+                categories = target.categories,
+                packLabel = styleSourceLabel,
+                style = styleProfile,
+                hasReferenceImage = true,
+            )
+            vmRef.dispatchUi(onClearedDiscard = { if (!preview.isRecycled) preview.recycle() }) { host ->
+                host.setBusy(false, "")
+                host.showAiPromptDialog(target, sheetFile, preview, defaultPrompt, styleSourceLabel)
+            }
+        }
+    }
+
+    private fun showAiPromptDialog(
+        target: ApplicationTarget,
+        sheetFile: File,
+        previewBitmap: Bitmap,
+        defaultPrompt: String,
+        styleSourceLabel: String?,
+    ) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(8))
+        }
+        panel.addView(
+            label(
+                if (styleSourceLabel.isNullOrBlank()) getString(R.string.ai_prompt_intro_generic)
+                else getString(R.string.ai_prompt_intro, styleSourceLabel),
+                13f,
+                muted = true,
+            ),
+            LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) },
+        )
+        val image = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            setImageBitmap(previewBitmap)
+            contentDescription = getString(R.string.ai_prompt_preview_description)
+        }
+        val imageCard = MaterialCardView(this).apply {
+            cardElevation = 0f
+            radius = dp(16).toFloat()
+            strokeWidth = 0
+            setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerHigh))
+            addView(image, FrameLayout.LayoutParams(-1, -2))
+        }
+        panel.addView(imageCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+        val promptLayout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
+            hint = getString(R.string.ai_prompt_field_hint)
+        }
+        val promptInput = TextInputEditText(promptLayout.context).apply {
+            textSize = 13f
+            minLines = 6
+            maxLines = 12
+            gravity = Gravity.TOP
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText(defaultPrompt)
+        }
+        promptLayout.addView(promptInput)
+        panel.addView(promptLayout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        panel.addView(label(getString(R.string.ai_prompt_tip), 12f, muted = true))
+
+        fun copyPrompt(text: String) {
+            val cm = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText(getString(R.string.ai_prompt_clipboard_label), text))
+        }
+
+        val dialog = MaterialAlertDialogBuilder(this)
+            .setTitle(getString(R.string.dialog_ai_prompt_title, target.label))
+            .setView(NestedScrollView(this).apply { addView(panel) })
+            .setPositiveButton(R.string.action_share_to_ai) { _, _ ->
+                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                vm.lastAiTargetPackage = target.packageName
+                vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
+                persist()
+                copyPrompt(promptText)
+                val subject = getString(R.string.ai_share_subject, target.label)
+                val shareIntent = if (sheetFile.isFile) {
+                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sheetFile)
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, promptText)
+                        clipData = ClipData.newUri(contentResolver, subject, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                } else {
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, subject)
+                        putExtra(Intent.EXTRA_TEXT, promptText)
+                    }
+                }
+                runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
+                    .onFailure { status.setText(R.string.status_share_unavailable) }
+                    .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
+            }
+            .setNeutralButton(R.string.action_copy_prompt) { _, _ ->
+                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                vm.lastAiTargetPackage = target.packageName
+                vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
+                persist()
+                copyPrompt(promptText)
+                status.setText(R.string.status_ai_prompt_copied)
+            }
+            .setNegativeButton(R.string.action_close, null)
+            .create()
+        dialog.setOnDismissListener {
+            image.setImageDrawable(null)
+            if (!previewBitmap.isRecycled) previewBitmap.recycle()
+        }
+        dialog.show()
+    }
+
+    private fun loadReferenceBitmaps(
+        vmRef: MainViewModel,
+        activePack: PackData?,
+        sourceDoc: ThemeDocument?,
+        installedPackages: List<String>,
+        excludePackage: String,
+        count: Int,
+        size: Int,
+        excludePackages: Set<String> = emptySet(),
+    ): List<Bitmap> {
+        val result = ArrayList<Bitmap>(count)
+        val usedKeys = HashSet<String>()
+        val excluded = if (excludePackage.isNotEmpty()) excludePackages + excludePackage else excludePackages
+        if (activePack != null) {
+            val mappingByPkg = activePack.mappings.groupBy { it.packageName }
+                .filterKeys { it !in excluded }
+                .mapValues { (_, list) -> list.firstOrNull { activePack.isDrawableAvailable(it.drawableName) }?.drawableName }
+                .filterValues { it != null }
+                .mapValues { it.value!! }
+            val pickedPkgs = AiIconPromptFormatter.selectReferencePackages(
+                packPackages = mappingByPkg.keys,
+                installedPackages = installedPackages.filter { it !in excluded },
+                artwork = { pkg -> mappingByPkg[pkg] },
+                excludePackage = excludePackage,
+                count = count,
+            )
+            for (pkg in pickedPkgs) {
+                if (result.size >= count) break
+                val drawable = mappingByPkg[pkg] ?: continue
+                if (!usedKeys.add(drawable)) continue
+                vmRef.repository.renderDrawable(activePack, drawable, size)?.let(result::add)
+            }
+            if (result.size < count) {
+                for (drawable in activePack.drawables) {
+                    if (result.size >= count) break
+                    if (!activePack.isDrawableAvailable(drawable) || !usedKeys.add(drawable)) continue
+                    vmRef.repository.renderDrawable(activePack, drawable, size)?.let(result::add)
+                }
+            }
+        } else if (sourceDoc != null) {
+            val pickedPkgs = AiIconPromptFormatter.selectReferencePackages(
+                packPackages = sourceDoc.iconEntries.keys.filter { it !in excluded },
+                installedPackages = installedPackages.filter { it !in excluded },
+                artwork = { pkg -> sourceDoc.iconEntries[pkg] },
+                excludePackage = excludePackage,
+                count = count,
+            )
+            for (pkg in pickedPkgs) {
+                if (result.size >= count) break
+                val png = ThemeEditor.readIcon(sourceDoc, pkg) ?: continue
+                decodeThemePngBytes(png, size)?.let(result::add)
+            }
+        }
+        return result
+    }
+
+    private fun captureSharedImageIntent(incoming: Intent?, fromCreate: Boolean) {
+        val action = incoming?.action ?: return
+        if (fromCreate && (incoming.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return
+        when (action) {
+            ACTION_IMPORT_SHARED_ICON -> {
+                val uri = incoming.data ?: incoming.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                incoming.action = null
+                incoming.data = null
+                incoming.clipData = null
+                if (uri != null && isAllowedExternalContentUri(uri)) {
+                    val shareKey = "$action|$uri"
+                    if (fromCreate && shareKey == preferences.getString(LAST_CONSUMED_SHARED_KEY, null)) return
+                    preferences.edit().putString(LAST_CONSUMED_SHARED_KEY, shareKey).apply()
+                    vm.pendingSharedImageUri = uri.toString()
+                    vm.pendingSharedImageUris = emptyList()
+                }
+            }
+            ACTION_IMPORT_SHARED_ICONS -> {
+                val uris = incoming.clipData?.let { clip ->
+                    buildList {
+                        for (i in 0 until clip.itemCount) {
+                            clip.getItemAt(i)?.uri?.takeIf(::isAllowedExternalContentUri)?.toString()?.let(::add)
+                        }
+                    }
+                }.orEmpty().distinct().take(ShareIconActivity.MAX_SHARED_IMAGES)
+                incoming.action = null
+                incoming.data = null
+                incoming.clipData = null
+                if (uris.isNotEmpty()) {
+                    val shareKey = "$action|${uris.joinToString(",")}"
+                    if (fromCreate && shareKey == preferences.getString(LAST_CONSUMED_SHARED_KEY, null)) return
+                    preferences.edit().putString(LAST_CONSUMED_SHARED_KEY, shareKey).apply()
+                    if (uris.size == 1) {
+                        vm.pendingSharedImageUri = uris.first()
+                        vm.pendingSharedImageUris = emptyList()
+                    } else {
+                        vm.pendingSharedImageUris = uris
+                        vm.pendingSharedImageUri = null
+                    }
+                }
+            }
+        }
+    }
+
+    private fun isAllowedExternalContentUri(uri: Uri): Boolean =
+        ShareIconActivity.isAllowedExternalContentUri(uri.scheme, uri.authority, "$packageName.fileprovider")
+
+    private fun consumePendingSharedImageIfReady() {
+        val multi = vm.pendingSharedImageUris
+        if (multi.isNotEmpty()) {
+            vm.pendingSharedImageUris = emptyList()
+            importMultipleCustomIcons(multi.map(Uri::parse))
+            return
+        }
+        val raw = vm.pendingSharedImageUri ?: return
+        vm.pendingSharedImageUri = null
+        val uri = Uri.parse(raw)
+        val batch = vm.lastAiBatch
+        if (vm.lastAiShareMode == AI_SHARE_MODE_BATCH && batch != null) {
+            val knownCount = batch.packages.count { pkg -> targets().any { it.packageName == pkg } }
+            if (knownCount >= 2) {
+                importAiGridImage(uri, batch)
+                return
+            }
+        }
+        val lastPkg = vm.lastAiTargetPackage
+        val target = lastPkg?.let { pkg -> targets().firstOrNull { it.packageName == pkg } }
+        importCustomIcon(uri, target, allowChangeTarget = true)
+    }
+
+    private fun readAiBatch(raw: String?): MainViewModel.PendingAiBatch? = runCatching {
+        if (raw.isNullOrBlank()) return@runCatching null
+        val obj = JSONObject(raw)
+        val array = obj.getJSONArray("packages")
+        val pkgs = List(array.length()) { array.getString(it) }.filter { it.isNotBlank() }
+        val cols = obj.optInt("cols", 2).coerceIn(1, 3)
+        val rows = obj.optInt("rows", 2).coerceIn(1, 3)
+        if (pkgs.isEmpty()) null else MainViewModel.PendingAiBatch(pkgs, cols, rows)
+    }.getOrNull()
+
+    private fun formatAiBatch(batch: MainViewModel.PendingAiBatch?): String? = batch?.let {
+        JSONObject()
+            .put("packages", JSONArray(it.packages))
+            .put("cols", it.cols)
+            .put("rows", it.rows)
+            .toString()
+    }
+
+    private fun bitmapEdgeLuminance(bitmap: Bitmap): Double? {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return null
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return ThemePreview.edgeLuminance(pixels, bitmap.width, bitmap.height)
     }
 
     private fun showPackDetails() {
@@ -2506,7 +4684,13 @@ class MainActivity : AppCompatActivity() {
         json?.keys()?.forEach { pkg ->
             val choice = json.optJSONObject(pkg) ?: return@forEach
             val pack = choice.optString("pack"); val drawable = choice.optString("drawable")
-            if (packs.any { it.packageName == pack } && drawable.isNotBlank()) choices[pkg] = MainViewModel.Choice(pack, drawable)
+            if (pack == SavedChoice.CUSTOM_IMAGE_PACK) {
+                if (isPrivateName(drawable) && File(customIconsDir, drawable).isFile) {
+                    choices[pkg] = MainViewModel.Choice.customImage(drawable)
+                }
+            } else if (packs.any { it.packageName == pack } && drawable.isNotBlank()) {
+                choices[pkg] = MainViewModel.Choice(pack, drawable)
+            }
         }
         val removed = runCatching { JSONArray(preferences.getString("removed:${sessionKey()}", "[]") ?: "[]") }.getOrNull()
         if (removed != null) for (i in 0 until removed.length()) removedPackages.add(removed.optString(i))
@@ -2515,7 +4699,7 @@ class MainActivity : AppCompatActivity() {
 
     /** Ensure icons chosen from other packs can be drawn, e.g. after a restart. */
     private fun loadChoicePacks() {
-        val missing = choices.values.map { it.pack }.distinct().filter { !loadedPacks.containsKey(it) }
+        val missing = choices.values.filterNot { it.isCustomImage }.map { it.pack }.distinct().filter { !loadedPacks.containsKey(it) }
         if (missing.isNotEmpty()) background {
             missing.forEach { pkg -> packs.firstOrNull { it.packageName == pkg }?.let { runCatching { repository.load(it) }.getOrNull()?.let(::cachePack) } }
             ui { thumbnails.clear(); ++revision; refreshUi(forceRebind = true) }
@@ -2535,7 +4719,11 @@ class MainActivity : AppCompatActivity() {
             .putString("pendingExport", pendingExport).putString("pendingReport", pendingReport)
             .putString("pendingPickerName", pendingPickerName)
             .putString("pendingReplacements", formatReplacements(vm.pendingReplacements)).putString("sourceUri", vm.sourceUri)
-            .putString("wallpaperFile", wallpaperFile).putString("wallpaperLabel", wallpaperLabel).apply()
+            .putString("wallpaperFile", wallpaperFile).putString("wallpaperLabel", wallpaperLabel)
+            .putString("pendingCustomIconPackage", vm.pendingCustomIconPackage)
+            .putString("lastAiTargetPackage", vm.lastAiTargetPackage)
+            .putString("lastAiShareMode", vm.lastAiShareMode)
+            .putString("lastAiBatch", formatAiBatch(vm.lastAiBatch)).apply()
     }
 
     private fun cachedImport(name: String?): File? = name?.takeIf(::isImportName)?.let { filename ->
@@ -2669,14 +4857,22 @@ class MainActivity : AppCompatActivity() {
         if (::status.isInitialized) status.text = message
         if (::progress.isInitialized) progress.visibility = if (value) View.VISIBLE else View.GONE
         updateControls()
+        if (!value && initialized && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            (vm.pendingSharedImageUri != null || vm.pendingSharedImageUris.isNotEmpty())
+        ) {
+            handler.post { if (!busy && !isDestroyed && !isFinishing) consumePendingSharedImageIfReady() }
+        }
     }
 
     private fun updateControls() {
         if (!::saveButton.isInitialized) return
         val activePack = if (document == null) packData else appliedPack
         choosePackButton.isEnabled = !busy; importButton.isEnabled = !busy; changeSourceButton.isEnabled = !busy
-        saveButton.isEnabled = !busy && (document != null || packData != null)
+        saveButton.isEnabled = !busy && (document != null || packData != null || choices.isNotEmpty())
         applyPackButton.isEnabled = !busy && document != null && packData != null
+        batchAiButton.isEnabled = !busy
+        importImagesButton.isEnabled = !busy
+        importAiGridButton.isEnabled = !busy
         shareRequestButton.isEnabled = !busy
         wallpaperChoose.isEnabled = !busy; wallpaperRemove.isEnabled = !busy
         titleInput.isEnabled = !busy; designerInput.isEnabled = !busy; briefInput.isEnabled = !busy
@@ -2688,6 +4884,12 @@ class MainActivity : AppCompatActivity() {
         toolbar.menu.findItem(MENU_NEW)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_REFRESH)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_OPEN)?.isEnabled = !busy
+        toolbar.menu.findItem(MENU_BATCH_AI)?.isEnabled = !busy
+        toolbar.menu.findItem(MENU_IMPORT_AI_GRID)?.apply {
+            isVisible = vm.lastAiBatch != null
+            isEnabled = !busy
+        }
+        toolbar.menu.findItem(MENU_IMPORT_IMAGES)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_SHARE_REQUEST)?.isEnabled = !busy
         toolbar.menu.findItem(MENU_REPORT)?.isEnabled = !busy
     }
@@ -2800,9 +5002,14 @@ class MainActivity : AppCompatActivity() {
         outState.putBoolean("originalIcons", originalIcons)
         outState.putString("pendingExport", pendingExport); outState.putString("pendingReport", pendingReport)
         outState.putString("pendingPickerName", pendingPickerName)
+        outState.putString("pendingCustomIconPackage", vm.pendingCustomIconPackage)
+        outState.putString("lastAiTargetPackage", vm.lastAiTargetPackage)
+        outState.putString("lastAiShareMode", vm.lastAiShareMode)
+        outState.putString("lastAiBatch", formatAiBatch(vm.lastAiBatch))
         deferredDocumentResult?.let { result ->
             outState.putInt("documentRequest", result.requestCode); outState.putInt("documentResult", result.resultCode)
             outState.putString("documentUri", result.uri)
+            outState.putStringArrayList("documentUris", ArrayList(result.uris))
         }
         super.onSaveInstanceState(outState)
     }
@@ -2811,6 +5018,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         ready = false
+        activeCustomDialog?.dismiss()
+        activeCustomDialog = null
         vm.detach(this)
         thumbnails.close()
         super.onDestroy()
@@ -2840,23 +5049,27 @@ class MainActivity : AppCompatActivity() {
         ): List<RenderCandidate> {
             val selected = linkedMapOf<String, RenderCandidate>()
             data?.let { source ->
-                ThemeMappingSelector.select(source.mappings, exportApps, includeAll).forEach { selected[it.packageName] = RenderCandidate(source, it) }
+                ThemeMappingSelector.select(source.mappings, exportApps, includeAll).forEach { selected[it.packageName] = RenderCandidate.PackIcon(source, it) }
             }
             val installed = exportApps.mapTo(hashSetOf()) { it.packageName }
             assignments.forEach { (pkg, choice) ->
-                if (imported || includeAll || pkg in installed) {
-                    val source = vm.loadedPacks[choice.pack]
-                        ?: exportPacks.firstOrNull { it.packageName == choice.pack }?.let { vm.repository.load(it).also(vm::cachePack) }
-                        ?: throw userFailure(appCtx, R.string.error_pack_uninstalled, pkg)
-                    val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
-                    selected[pkg] = RenderCandidate(source, IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, choice.drawable))
+                if (imported || includeAll || pkg in installed || choice.isCustomImage) {
+                    if (choice.isCustomImage) {
+                        selected[pkg] = RenderCandidate.CustomImage(pkg, choice.drawable)
+                    } else {
+                        val source = vm.loadedPacks[choice.pack]
+                            ?: exportPacks.firstOrNull { it.packageName == choice.pack }?.let { vm.repository.load(it).also(vm::cachePack) }
+                            ?: throw userFailure(appCtx, R.string.error_pack_uninstalled, pkg)
+                        val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
+                        selected[pkg] = RenderCandidate.PackIcon(source, IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, choice.drawable))
+                    }
                 }
             }
             removed.forEach(selected::remove)
             // Prioritize installed apps and explicit user assignments ahead of uninstalled catalog extras.
             return selected.values.sortedWith(
-                compareByDescending<RenderCandidate> { it.mapping.packageName in installed || it.mapping.packageName in assignments }
-                    .thenBy { it.mapping.packageName },
+                compareByDescending<RenderCandidate> { it.packageName in installed || it.packageName in assignments }
+                    .thenBy { it.packageName },
             )
         }
 
@@ -3024,9 +5237,26 @@ class MainActivity : AppCompatActivity() {
         private val COPY_NUMBER = Regex("""\s*\(\d+\)$""")
         private const val OVERWRITE_BACKUP = "overwrite-backup.tmp"
         private const val MAX_WALLPAPER_PACKS = 24
+        private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+
+        private fun isValidPngBytes(bytes: ByteArray): Boolean =
+            bytes.size >= PNG_SIGNATURE.size && PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
+
         private const val PICK_WALLPAPER = 102
         private const val CHOOSE_FOLDER = 103
+        private const val PICK_CUSTOM_ICON = 104
+        private const val PICK_MULTIPLE_CUSTOM_ICONS = 105
+        private const val PICK_AI_GRID = 106
+        const val ACTION_IMPORT_SHARED_ICON = "dev.magicthemer.action.IMPORT_SHARED_ICON"
+        const val ACTION_IMPORT_SHARED_ICONS = "dev.magicthemer.action.IMPORT_SHARED_ICONS"
+        private const val AI_SHARE_MODE_SINGLE = "single"
+        private const val AI_SHARE_MODE_BATCH = "batch"
+        private const val AI_SHARE_RETENTION_MS = 10L * 60 * 1000
+        private const val LAST_CONSUMED_SHARED_KEY = "lastConsumedSharedUri"
         private const val MENU_SAVED = 209
+        private const val MENU_BATCH_AI = 211
+        private const val MENU_IMPORT_IMAGES = 212
+        private const val MENU_IMPORT_AI_GRID = 213
         private const val TASK_OPEN = "open"
         private const val TASK_EXPORT = "export"
         private const val TASK_SAVE = "save"

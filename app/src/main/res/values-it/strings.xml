@@ -226,7 +226,7 @@
     <string name="dialog_imported_theme_body">%1$s\n%2$d icone statiche di pacchetti\n\n%3$s</string>
     <string name="imported_theme_default_note">Gli altri moduli del tema e le configurazioni sconosciute vengono preservati al salvataggio di una copia.</string>
     <string name="dialog_guide_title">Come applicare il tema</string>
-    <string name="dialog_guide_message">1. Salva o copia il file esportato in Memoria interna / HONOR / Themes.\n\n2. Tocca Apri Temi da Magic Themer per avviare una scansione locale aggiornata, poi vai su Io → I miei download. (Sulle versioni precedenti in cui l\'elenco non si aggiorna, usa Info app → Arresto forzato e riapri Temi.)\n\n3. Scegli Personalizza → Icone e seleziona il tuo tema. Le voci di menu possono variare per regione.\n\nScoperta automatica senza arresto forzato, copertura su entrambi gli schermi e persistenza al riavvio sono verificate su HONOR Magic V5 (MagicOS 11 EU). Le nuove esportazioni usano il layout senza sfondo confermato, a meno che tu non scelga uno sfondo.\n\nQuando un pacchetto include maschere/sfondi di fallback o calendari dinamici, Magic Themer può esportarli (disattivali nella scheda Tema se preferisci).\n\nI temi ZIP ordinari importati vengono salvati come nuova copia. Puoi modificare le icone PNG statiche e titolo, autore e descrizione; gli altri moduli restano intatti, così come le anteprime dell\'autore se non attivi Aggiorna immagine di anteprima. Scegliere un pacchetto non modifica un tema importato finché non applichi il pacchetto o assegni un\'icona.\n\nUsa Senza icona per trovare le app scoperte o condividere l\'elenco come richiesta icone per l\'autore del pacchetto.\n\nUsa le esportazioni solo per uso personale; la grafica resta di proprietà dei rispettivi autori.</string>
+    <string name="dialog_guide_message">1. Salva o copia il file esportato in Memoria interna / HONOR / Themes.\n\n2. Tocca Apri Temi da Magic Themer per avviare una scansione locale aggiornata, poi vai su Io → I miei download. (Sulle versioni precedenti in cui l\'elenco non si aggiorna, usa Info app → Arresto forzato e riapri Temi.)\n\n3. Scegli Personalizza → Icone e seleziona il tuo tema. Le voci di menu possono variare per regione.\n\nScoperta automatica senza arresto forzato, copertura su entrambi gli schermi e persistenza al riavvio sono verificate su HONOR Magic V5 (MagicOS 11 EU). Le nuove esportazioni usano il layout senza sfondo confermato, a meno che tu non scelga uno sfondo.\n\nQuando un pacchetto include maschere/sfondi di fallback o calendari dinamici, Magic Themer può esportarli (disattivali nella scheda Tema se preferisci).\n\nI temi ZIP ordinari importati vengono salvati come nuova copia. Puoi modificare le icone PNG statiche e titolo, autore e descrizione; gli altri moduli restano intatti, così come le anteprime dell\'autore se non attivi Aggiorna immagine di anteprima. Scegliere un pacchetto non modifica un tema importato finché non applichi il pacchetto o assegni un\'icona.\n\nUsa Senza icona per trovare le app scoperte o condividere l\'elenco come richiesta icone per l\'autore del pacchetto. Puoi anche toccare qualsiasi app per scegliere una singola immagine (con forma, adattamento, dimensione e rimozione sfondo) o condividere una scheda di riferimento e un prompt pronto a un assistente IA.\n\nUsa le esportazioni solo per uso personale; la grafica resta di proprietà dei rispettivi autori.</string>
     <string name="dialog_open_themes_manual_title">Apri Temi HONOR manualmente</string>
     <string name="dialog_open_themes_manual_message">Apri l\'app Temi, oppure Impostazioni → Schermata Home e personalizzazione → Temi.</string>
     <string name="status_checking_name">Controllo se esiste già una versione di questo tema…</string>
@@ -428,4 +428,93 @@
         <item quantity="many">%1$d icone</item>
         <item quantity="other">%1$d icone</item>
     </plurals>
+
+    <!-- Immagini icona personalizzate e condivisione IA -->
+    <string name="share_receive_icon_label">Usa come icona app</string>
+    <string name="status_customized_image">Personalizzata · immagine</string>
+    <string name="action_pick_image">Scegli immagine</string>
+    <string name="action_ask_ai">Chiedi all\'IA</string>
+    <string name="action_use_icon">Usa icona</string>
+    <string name="action_pick_another">Scegli un\'altra</string>
+    <string name="action_change_app">Cambia app</string>
+    <string name="action_share_to_ai">Condividi con IA</string>
+    <string name="action_copy_prompt">Copia prompt</string>
+    <string name="sheet_choose_app_for_image_title">Scegli un\'app</string>
+    <string name="sheet_choose_app_for_image_subtitle">Usa questa immagine come icona per…</string>
+    <string name="status_loading_custom_icon">Preparazione immagine…</string>
+    <string name="status_saving_custom_icon">Salvataggio icona personalizzata…</string>
+    <string name="status_custom_icon_selected">Immagine personalizzata selezionata per %1$s.</string>
+    <string name="error_custom_icon_failed">Impossibile preparare l\'immagine dell\'icona: %1$s</string>
+    <string name="error_custom_icon_unreadable">Impossibile leggere questa immagine.</string>
+    <string name="error_custom_icon_blank">L\'icona risultante è completamente trasparente. Disattiva Rimuovi sfondo uniforme o scegli un\'altra immagine.</string>
+    <string name="custom_icon_preview_strip_label">Sulla schermata Home</string>
+    <string name="custom_icon_shape_label">Forma</string>
+    <string name="custom_icon_shape_original">Originale</string>
+    <string name="custom_icon_shape_rounded">Arrotondata</string>
+    <string name="custom_icon_shape_circle">Cerchio</string>
+    <string name="custom_icon_fit_label">Adattamento</string>
+    <string name="custom_icon_fit_fill">Riempi</string>
+    <string name="custom_icon_fit_fit">Adatta</string>
+    <string name="custom_icon_remove_background">Rimuovi sfondo uniforme</string>
+    <string name="custom_icon_size_label">Dimensione · %1$d%%</string>
+    <string name="status_preparing_ai_prompt">Creazione scheda di stile…</string>
+    <string name="error_ai_prompt_failed">Impossibile preparare il prompt IA: %1$s</string>
+    <string name="dialog_ai_prompt_title">Chiedi all\'IA · %1$s</string>
+    <string name="ai_prompt_intro">Condivide una scheda di riferimento nello stile di %1$s insieme a un prompt pronto per Gemini, ChatGPT o un\'altra app IA.</string>
+    <string name="ai_prompt_intro_generic">Condivide l\'icona originale dell\'app insieme a un prompt pronto per Gemini, ChatGPT o un\'altra app IA.</string>
+    <string name="ai_prompt_preview_description">Scheda di riferimento dello stile dell\'icona</string>
+    <string name="ai_prompt_field_hint">Prompt (modificabile)</string>
+    <string name="ai_prompt_tip">La condivisione copia il prompt anche negli appunti, nel caso un\'app IA accetti solo l\'immagine. Quando ottieni l\'icona, condividila di nuovo con Magic Themer.</string>
+    <string name="ai_prompt_clipboard_label">Prompt icona IA</string>
+    <string name="ai_share_subject">Crea icona %1$s</string>
+    <string name="status_ai_prompt_copied_and_shared">Prompt copiato negli appunti. Scegli un\'app IA per condividere la scheda.</string>
+    <string name="status_ai_prompt_copied">Prompt copiato negli appunti.</string>
+
+    <!-- Flussi di massa per le icone -->
+    <string name="menu_batch_ai">Chiedi all\'IA (griglia)</string>
+    <string name="menu_import_ai_grid">Importa griglia IA</string>
+    <string name="menu_import_images">Importa immagini</string>
+    <string name="custom_icon_trim_padding">Ritaglia bordi vuoti</string>
+    <string name="custom_icon_auto_matched">Adattato a %1$s (%2$d%%)</string>
+    <string name="action_match_pack">Adatta al pacchetto</string>
+    <string name="action_ask_ai_batch">IA (multiplo)</string>
+    <string name="action_import_images">Importa immagini</string>
+    <string name="action_import_ai_grid">Importa griglia IA</string>
+    <string name="action_use_and_next">Usa e avanti</string>
+    <string name="action_reset_style">Ripristina stile</string>
+    <string name="action_build_prompt">Crea prompt</string>
+    <string name="action_use_as_single_icon">Usa come singola</string>
+    <string name="action_clear">Rimuovi</string>
+    <plurals name="action_apply_n_icons">
+        <item quantity="one">Applica %1$d icona</item>
+        <item quantity="many">Applica %1$d icone</item>
+        <item quantity="other">Applica %1$d icone</item>
+    </plurals>
+    <string name="custom_icon_preset_default_name">questo tema</string>
+    <string name="custom_icon_preset_active">Stile salvato per %1$s</string>
+    <string name="dialog_batch_ai_picker_title">Chiedi all\'IA in blocco</string>
+    <string name="batch_ai_picker_intro">Scegli le app da generare insieme in un\'unica griglia. 2×2 offre più dettagli; 3×3 copre più app per prompt.</string>
+    <string name="batch_ai_grid_2x2">2×2 (fino a 4)</string>
+    <string name="batch_ai_grid_3x3">3×3 (fino a 9)</string>
+    <string name="batch_ai_selected_count">%1$d di %2$d selezionate</string>
+    <string name="batch_ai_select_first">Prime app</string>
+    <string name="dialog_batch_ai_prompt_title">Chiedi all\'IA · %1$d app</string>
+    <string name="batch_ai_prompt_intro">Condivide una griglia numerata %2$d×%3$d per %1$d app con esempi di %4$s e un prompt pronto.</string>
+    <string name="batch_ai_prompt_intro_generic">Condivide una griglia numerata %2$d×%3$d per %1$d app con le icone originali e un prompt pronto.</string>
+    <string name="batch_ai_prompt_tip">Quando l\'IA restituisce l\'immagine a griglia, condividila con Magic Themer (o tocca Importa griglia IA) per ritagliare e applicare tutte le icone insieme.</string>
+    <string name="batch_ai_share_subject">Crea griglia di %1$d icone</string>
+    <string name="status_slicing_ai_grid">Caricamento griglia IA…</string>
+    <string name="dialog_batch_grid_title">Controlla griglia IA</string>
+    <string name="batch_grid_intro">%1$d app ritagliate da una griglia %2$d×%3$d. Tocca il nome di un\'app per cambiarla.</string>
+    <string name="batch_grid_auto_align">Allinea celle</string>
+    <plurals name="status_batch_icons_applied">
+        <item quantity="one">Applicata %1$d icona personalizzata.</item>
+        <item quantity="many">Applicate %1$d icone personalizzate.</item>
+        <item quantity="other">Applicate %1$d icone personalizzate.</item>
+    </plurals>
+    <string name="status_batch_icons_applied_skipped">Applicate %1$d icone personalizzate (%2$d vuote saltate).</string>
+    <string name="status_loading_batch_images">Caricamento di %1$d immagini…</string>
+    <string name="dialog_batch_queue_title">Importa icone</string>
+    <string name="batch_queue_summary">%1$d immagini · %2$d associate</string>
+    <string name="batch_queue_tap_to_pick">Tocca per scegliere l\'app</string>
 </resources>
