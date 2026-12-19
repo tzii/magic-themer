@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Magic Themer has only been verified on an **HONOR Magic V5 (MagicOS 10 EU)** so far.
+        Magic Themer has only been verified on an **HONOR Magic V5 (MagicOS 11 EEA & MagicOS 10 EU)** so far.
         Sharing your exact device and MagicOS version helps track compatibility across HONOR and Huawei phones.
 
   - type: input
@@ -22,7 +22,7 @@ body:
     attributes:
       label: MagicOS / EMUI & Android version
       description: From Settings → About phone (include region/build number if possible)
-      placeholder: "MagicOS 10.0.0.168 (EU), Android 16"
+      placeholder: "MagicOS 11.0.0.136 (EEA), Android 17"
     validations:
       required: true
 
@@ -31,7 +31,7 @@ body:
     attributes:
       label: Magic Themer version
       description: Shown in Settings → About inside the app
-      placeholder: "0.8.1"
+      placeholder: "0.8.1 / 0.9.0-rc.1"
     validations:
       required: true
 

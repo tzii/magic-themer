@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Help build a list of tested devices! Only the **HONOR Magic V5 (MagicOS 10 EU)** has been tested by the author.
+        Help build a list of tested devices! Only the **HONOR Magic V5 (MagicOS 11 EEA & MagicOS 10 EU)** has been tested by the author.
 
   - type: input
     id: device
@@ -45,6 +45,7 @@ body:
         - label: Pack mask/background styled unmatched apps
         - label: Themed icons were not unexpectedly cropped by the pack mask
         - label: Live calendar icon updated the date
+        - label: Custom image icons / AI grid applied cleanly at matching icon size
         - label: Icons stayed applied after reboot
 
   - type: textarea

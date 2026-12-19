@@ -45,7 +45,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 | **30-pack real corpus (6 paid + 24 FOSS)** | **30 / 30** packs, **0 crashes**, **185,377 / 185,377** exported PNGs verified `192×192` and non-blank (including all 5 Arcticons variants cleanly capped at 19,949 icons + 31 daily calendar sprites under HONOR's verified 20,000-entry limit, and Cuscon at 6,951 apps + 31 daily sprites) | [`qa/corpus_benchmark.py`](qa/corpus_benchmark.py) |
 | **Dual-display coverage, post-reboot (Magic V5)** | **Cover (`1060×2376`):** **111 / 111 (100.0%)**; **Unfolded inner (`2172×2352`):** **104 / 106 (98.1%)** automated (visually 100% including live calendar day rollover `13 → 14`); both visual contact sheets audited | [`qa/coverage_test.py`](qa/coverage_test.py) |
 | **Golden comparison vs built-in `.hwt`** | **0 FAIL / 0 WARN**, `5,084 / 5,084` PNGs `192×192`, `0` blank/corrupt PNGs, `0` ZIP data descriptors, `31` daily calendar sprites (`calendar1..31.png`) | [`qa/golden_compare.py`](qa/golden_compare.py) |
-| **Reproducible release APK** | Two clean `:app:assembleRelease` builds produced byte-identical `1,973,050`-byte APKs (`vcsInfo` and `dependenciesInfo` disabled; zero `INTERNET` permission) | [`docs/FDROID.md`](docs/FDROID.md) |
+| **Reproducible release APK** | Two clean `:app:assembleRelease` builds produced byte-identical APKs (`1,994,410` bytes for `v0.8.1`; `2,116,678` bytes for `v0.9.0-rc.1`; `vcsInfo` and `dependenciesInfo` disabled; zero `INTERNET` permission) | [`docs/FDROID.md`](docs/FDROID.md) |
 
 ## Features
 
@@ -54,13 +54,16 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 - **Whole pack or installed apps only** — prioritizes installed apps and custom picks first, then exports every remaining package the pack maps.
 - **Style unmatched apps & live per-day calendar** — exports non-blank fallback masks, backgrounds, and overlays (`icon_mask.png`, `icon_background_*.png`, `icon_border.png`) plus the pack's exact 31 daily calendar icons (`dynamic_icons/com.android.calendar/calendar1.png`…`calendar31.png`) so HONOR Calendar automatically displays the pack's real artwork for today's date (even on frameless line-art packs like Arcticons).
 - **Smart gap filling & icon requests** — **Needs icon** lists uncovered apps, suggests matching icons by name or category, and lets you share the remaining list as a ready-to-send icon request for pack authors.
+- **Custom image icons & auto-match pack sizing** — pick any image or share it straight into Magic Themer, adjust shape, fit/fill, scale (1% steps), solid background removal, and empty padding trim, or auto-match the active pack's optical fill and framing.
+- **Ask AI & bulk gap filling** — generate an offline style reference sheet and tailored prompt for Gemini, ChatGPT, and other assistants (still zero internet permission), slice 2×2 / 3×3 batch grids automatically, import multiple images via picker or share sheet with offline filename matching, and reuse per-pack style presets with **Use & next**.
+- **Save folder, Saved themes & wallpapers** — save straight into `HONOR/Themes` in one tap, revisit any saved theme with **Edit again** (with pack update badges), and optionally add home/lock wallpapers from your installed packs or photos.
 - **Original icons toggle** — preview each app's real icon instead of your currently active theme's icon so you can see what a theme actually covers.
 - **Forgiving search** — searches across apps and pack artwork even with typos, split words, or initials.
 - **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Saves a new copy of themes from elsewhere; for themes you made with Magic Themer, it offers to update them instead. File names are HONOR-safe (`[0-9A-Za-z_ ]`), and updates raise the version so HONOR Themes refreshes.
 - **Config-change resilient exports** — retained `MainViewModel` state keeps active exports, imports, saves, and pending folder-replace prompts alive across folding/unfolding, dark mode, rotation, font scale, and locale changes.
 - **In-app "Report result" (zero telemetry)** — generates a transparent plain-text compatibility report you review and choose to copy, share, or open as a prefilled GitHub issue.
 - **Verified exports & honest limits** — reads saved themes back to verify byte length and SHA-256 checksum; flags builds HONOR cannot theme (renamed `resources.arsc` packages and `shortcut`/`.cts` exclusions).
-- **Adaptive, multilingual & private** — English and Italian translations, light and dark themes, responsive layouts for foldables, tablets, and landscape, ~1.9 MB APK, zero internet permission.
+- **Adaptive, multilingual & private** — English and Italian translations, light and dark themes, responsive layouts for foldables, tablets, and landscape, ~2.1 MB APK, zero internet permission.
 
 ## Install
 
@@ -74,7 +77,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 ## Make a theme
 
 1. Tap **Choose pack** and pick an installed icon pack.
-2. In **Apps**, use **Needs icon** to spot gaps. Tap an app to choose a suggested icon or search the pack. **Pack icons** browses all artwork in the pack, including alternatives.
+2. In **Apps**, use **Needs icon** to spot gaps. Tap an app to choose a suggested icon, search the pack, or use **Pick image** / **Ask AI** to supply a custom icon — or use **Pick multiple** to import and auto-match several images at once. **Pack icons** browses all artwork in the pack, including alternatives.
 3. In **Theme**, check the name, designer, and description. Keep **Whole icon pack** on to include apps you haven't installed yet, or turn it off to export installed apps only.
 4. Tap **Save theme** and save into internal storage → `HONOR/Themes` (or set `HONOR/Themes` once in **Settings → Save folder**).
 5. Tap **Open Themes** in Magic Themer — on MagicOS 11 this refreshes the local theme list automatically without force-stopping Themes — then open **Me → My downloads → Customize → Icons** and apply your theme.
