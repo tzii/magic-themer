@@ -1,0 +1,4 @@
+- Icone da immagine: scegli o condividi un'immagine in Magic Themer, regola forma, scala, rimozione sfondo e margini.
+- Chiedi all'IA (offline): foglio di riferimento e prompt per Gemini/ChatGPT senza accesso a internet.
+- Flussi rapidi: griglie IA 2x2/3x3 con ritaglio automatico, coda multi-immagine con abbinamento nomi e preset per pacchetto (Usa e avanti).
+- Adatta automaticamente dimensioni e forma delle icone allo stile del pacchetto.

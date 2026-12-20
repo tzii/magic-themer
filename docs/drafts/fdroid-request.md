@@ -4,7 +4,7 @@ This file contains everything needed to submit **Magic Themer** to F-Droid:
 - **Option 1 (Recommended):** Open a Merge Request on [`fdroid/fdroiddata`](https://gitlab.com/fdroid/fdroiddata) adding `metadata/com.tzii.magicthemer.yml`.
 - **Option 2 (Alternative):** Open a Request for Packaging (RFP) issue on [`fdroid/rfp`](https://gitlab.com/fdroid/rfp).
 
-> **When to submit:** You can submit **`v0.8.1` (`versionCode: 10`) right now** because `v0.8.1` is already published on `main` with a signed release APK (`Magic-Themer-0.8.1.apk`) and green CI. Once `v0.9.0` is merged to `main` and tagged, F-Droid's auto-updater will track it automatically via `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` (ignoring pre-release tags like `v0.9.0-rc.1`). Alternatively, wait until `v0.9.0` ships and swap the three `0.8.1` / `10` values noted below.
+> **When to submit:** **`v0.9.0` (`versionCode: 12`)** is published on `main` with a signed release APK (`Magic-Themer-0.9.0.apk`) and green CI. Future releases on `main` will be tracked automatically via `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` (ignoring pre-release tags like `v0.9.0-rc.1`).
 
 ---
 
@@ -33,11 +33,9 @@ Repo: https://github.com/tzii/magic-themer.git
 Binaries: https://github.com/tzii/magic-themer/releases/download/v%v/Magic-Themer-%v.apk
 
 Builds:
-  # When submitting after v0.9.0 is released, update versionName, versionCode, commit,
-  # CurrentVersion, and CurrentVersionCode to 0.9.0 / <versionCode> / v0.9.0.
-  - versionName: 0.8.1
-    versionCode: 10
-    commit: v0.8.1
+  - versionName: 0.9.0
+    versionCode: 12
+    commit: v0.9.0
     subdir: app
     gradle:
       - yes
@@ -46,8 +44,8 @@ AllowedAPKSigningKeys: 8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc2921
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.8.1
-CurrentVersionCode: 10
+CurrentVersion: 0.9.0
+CurrentVersionCode: 12
 ```
 
 > **Note on `UpdateCheckMode`:** The space (not colon) between `Tags` and `^v[0-9]+\.[0-9]+\.[0-9]+$` matches `fdroidserver/checkupdates.py` (`mode[5:]`), ensuring pre-release tags such as `v0.9.0-rc.1` and `v0.6.0-debug` are ignored.

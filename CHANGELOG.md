@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.9.0-rc.1 (pre-release)
+## 0.9.0
 
 - **Custom image icons for any app**: pick any image directly from an app's icon picker (**Pick image**), adjust it in a live editor (shape, fit/fill, scale, solid background removal, and empty padding trim), and share images back into Magic Themer via the translucent `ShareIconActivity`.
 - **Quick share to AI assistants (Ask AI)**: generates an offline style reference sheet from the active pack alongside a ready-made prompt tailored to the pack's visual style for Gemini, ChatGPT, and other AI tools (with clipboard fallback).
 - **Bulk workflows**: 2×2 / 3×3 AI batch grid prompts with auto-slicing, multi-image picker and multi-share queue with offline filename auto-matching (`BatchIconMatcher`), and per-pack saved style presets with rapid **Use & next**.
 - **Auto-match pack icon sizing & shape**: analyzes the active pack's optical fill and framing to size, trim, and match custom icons automatically, with **Match pack** / **Reset style** controls and 1% scale steps.
-- Full English and Italian translations; all 12 GLM-5.4 review findings fixed.
+- **On-device QA polish (HONOR MagicOS 11)**: pinned non-clipping dialog button footers on narrow cover displays, `ACTION_OPEN_DOCUMENT` multi-image picking to preserve real filenames on Android 13+, and durable chooser-callback handling so cancelling a batch AI share never leaves grid slicing armed.
+- Full English and Italian translations.
 
 ## 0.8.1
 

@@ -7,7 +7,7 @@
 **Turn the Android icon packs you already have into HONOR / MagicOS icon themes.**  
 Free, offline, and open source — no ads, accounts, analytics, or network access.
 
-[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.8.1)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**F-Droid / Reproducible Build**](docs/FDROID.md) · [**GNU GPL v3.0**](LICENSE)
+[**Project Website**](https://tzii.github.io/magic-themer/) · [**Download APK (v0.9.0)**](https://github.com/tzii/magic-themer/releases/latest) · [**Changelog**](CHANGELOG.md) · [**F-Droid / Reproducible Build**](docs/FDROID.md) · [**GNU GPL v3.0**](LICENSE)
 
 [![CI](https://github.com/tzii/magic-themer/actions/workflows/ci.yml/badge.svg)](https://github.com/tzii/magic-themer/actions/workflows/ci.yml)
 
@@ -45,7 +45,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 | **30-pack real corpus (6 paid + 24 FOSS)** | **30 / 30** packs, **0 crashes**, **185,377 / 185,377** exported PNGs verified `192×192` and non-blank (including all 5 Arcticons variants cleanly capped at 19,949 icons + 31 daily calendar sprites under HONOR's verified 20,000-entry limit, and Cuscon at 6,951 apps + 31 daily sprites) | [`qa/corpus_benchmark.py`](qa/corpus_benchmark.py) |
 | **Dual-display coverage, post-reboot (Magic V5)** | **Cover (`1060×2376`):** **111 / 111 (100.0%)**; **Unfolded inner (`2172×2352`):** **104 / 106 (98.1%)** automated (visually 100% including live calendar day rollover `13 → 14`); both visual contact sheets audited | [`qa/coverage_test.py`](qa/coverage_test.py) |
 | **Golden comparison vs built-in `.hwt`** | **0 FAIL / 0 WARN**, `5,084 / 5,084` PNGs `192×192`, `0` blank/corrupt PNGs, `0` ZIP data descriptors, `31` daily calendar sprites (`calendar1..31.png`) | [`qa/golden_compare.py`](qa/golden_compare.py) |
-| **Reproducible release APK** | Two clean `:app:assembleRelease` builds produced byte-identical APKs (`1,994,410` bytes for `v0.8.1`; `2,116,678` bytes for `v0.9.0-rc.1`; `vcsInfo` and `dependenciesInfo` disabled; zero `INTERNET` permission) | [`docs/FDROID.md`](docs/FDROID.md) |
+| **Reproducible release APK** | Two clean `:app:assembleRelease` builds produced byte-identical APKs (`2,119,330` bytes for `v0.9.0`; `1,994,410` bytes for `v0.8.1`; `vcsInfo` and `dependenciesInfo` disabled; zero `INTERNET` permission) | [`docs/FDROID.md`](docs/FDROID.md) |
 
 ## Features
 

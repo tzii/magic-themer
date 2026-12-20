@@ -22,15 +22,14 @@ Magic Themer is prepared for **[F-Droid](https://f-droid.org/)** (official repos
 
 ## Local Reproducibility Verification
 
-### v0.9.0-rc.1 (code 11)
+### v0.9.0 (code 12)
 
-Two consecutive clean release builds (`./gradlew :app:clean :app:assembleRelease`) with JDK 25 / Gradle 9.9.2 / AGP 9.5.3 produced byte-for-byte identical signed APKs matching the published pre-release asset:
+Two consecutive clean release builds (`./gradlew :app:clean :app:assembleRelease`) with JDK 25 / Gradle 9.9.2 / AGP 9.5.3 produced byte-for-byte identical signed APKs matching the published release asset:
 
 ```text
-REPRO_BUILD_1: app-release.apk (2116678 bytes) SHA256=2E18612C2295C9CA86ED07CFEA8C59A7576C6DF7CC7262FC4E0FA00B1D5F3623
-REPRO_BUILD_2: app-release.apk (2116678 bytes) SHA256=2E18612C2295C9CA86ED07CFEA8C59A7576C6DF7CC7262FC4E0FA00B1D5F3623
+REPRO_BUILD_1: app-release.apk (2119330 bytes) SHA256=FF6F40952AAB5DC240DA0317FC7B812723CEF284CAB9A5CF1D93B5270E9C293C
+REPRO_BUILD_2: app-release.apk (2119330 bytes) SHA256=FF6F40952AAB5DC240DA0317FC7B812723CEF284CAB9A5CF1D93B5270E9C293C
 REPRO_MATCH:   True
-DIST_MATCH:    True
 ```
 
 ### v0.8.1 (code 10)
@@ -74,9 +73,9 @@ Repo: https://github.com/tzii/magic-themer.git
 Binaries: https://github.com/tzii/magic-themer/releases/download/v%v/Magic-Themer-%v.apk
 
 Builds:
-  - versionName: 0.8.1
-    versionCode: 10
-    commit: v0.8.1
+  - versionName: 0.9.0
+    versionCode: 12
+    commit: v0.9.0
     subdir: app
     gradle:
       - yes
@@ -85,14 +84,14 @@ AllowedAPKSigningKeys: 8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc2921
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.8.1
-CurrentVersionCode: 10
+CurrentVersion: 0.9.0
+CurrentVersionCode: 12
 ```
 
 ## Submission Steps (Owner Action)
 
 See [`docs/drafts/fdroid-request.md`](drafts/fdroid-request.md) for copy-paste templates covering both a direct `fdroid/fdroiddata` merge request (recommended) and an `fdroid/rfp` issue.
 
-1. Submit **`v0.8.1` (`versionCode: 10`)** right away (already pushed on `main` with green CI and signed `Magic-Themer-0.8.1.apk` + `.sha256` matching the `Binaries:` URL pattern above), or wait until `v0.9.0` is merged and tagged on `main` and swap the version/code values. The `UpdateCheckMode` regex ignores pre-release tags such as `v0.9.0-rc.1` and `v0.6.0-debug`.
+1. Submit **`v0.9.0` (`versionCode: 12`)** (pushed on `main` with signed `Magic-Themer-0.9.0.apk` + `.sha256` matching the `Binaries:` URL pattern above). The `UpdateCheckMode` regex ignores pre-release tags such as `v0.9.0-rc.1` and `v0.6.0-debug`.
 2. Open a merge request against `https://gitlab.com/fdroid/fdroiddata` adding `metadata/com.tzii.magicthemer.yml` (disclosing AI-assisted development transparently alongside full maintainer ownership and passing `fdroid build --verify`).
 3. Users can already install and auto-update directly via **Obtainium** using the **Get it on Obtainium** badge in `README.md`.
