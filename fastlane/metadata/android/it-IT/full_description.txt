@@ -4,14 +4,15 @@ Temi HONOR non supporta direttamente i pacchetti di icone di terze parti. Magic 
 
 Funzionalità:
 • Legge i pacchetti di icone installati (Nova, ADW, Lawnchair, Smart Launcher e altri) senza scaricare né sbloccare pacchetti a pagamento.
-• Esporta l'intero pacchetto di icone oppure solo le app installate.
-• Stile per app senza icona (sperimentale, opzionale): esporta maschera, sfondi e cornice del pacchetto quando presenti.
-• Icona calendario dinamica (sperimentale, opzionale): esporta sfondo e colore della data per HONOR.
-• Copertura intelligente delle lacune: filtra per "Senza icona", scegli tra suggerimenti offline per nome o categoria, oppure condividi l'elenco come richiesta icone per l'autore del pacchetto.
+• Esporta l'intero pacchetto oppure solo le app installate, fino a 20.000 icone / 220 MiB.
+• Icone da immagine e adattamento automatico: scegli un'immagine o condividila in Magic Themer, regola forma, scala, rimozione sfondo e margini, oppure adatta automaticamente dimensioni e forma al pacchetto attivo.
+• Chiedi all'IA offline e strumenti multipli: crea localmente un foglio di riferimento e un prompt pronto per Gemini, ChatGPT o altri assistenti (zero accesso alla rete), ritaglia automaticamente griglie IA 2×2 o 3×3, abbina più immagini per nome file e riusa i preset per pacchetto con Usa e avanti.
+• Stile per app senza icona (opzionale): esporta maschera, sfondi e cornice del pacchetto quando presenti.
+• Icona calendario dinamica (opzionale): esporta le 31 icone giornaliere reali del pacchetto (calendar1..31.png).
+• Cartella salvataggio, Temi salvati e sfondi: salva direttamente in HONOR/Themes, riapri ogni tema con Modifica di nuovo e aggiungi opzionalmente uno sfondo dai pacchetti installati o dalle foto.
 • Interruttore Icone originali: mostra l'icona reale di ogni app invece di quella del tema applicato.
-• Modifica non distruttiva di temi .hnt: modifica icone, nome, autore e descrizione di un tema locale preservando sfondi, font e altri moduli. I temi altrui non vengono mai sovrascritti; i tuoi si possono aggiornare o salvare come tema separato.
-• Salvataggi verificati con SHA-256.
-• Interfaccia Material 3 chiara e scura adattiva per telefoni, pieghevoli e tablet.
+• Modifica non distruttiva di temi .hnt: modifica icone, nome, autore e descrizione preservando sfondi, font e altri moduli. I temi altrui non vengono mai sovrascritti; i tuoi si aggiornano in sicurezza.
+• Salvataggi verificati con SHA-256 e interfaccia Material 3 chiara e scura adattiva per telefoni, pieghevoli e tablet (inglese e italiano).
 
 Compatibilità:
 Verificata su HONOR Magic V5 (MagicOS 11 EEA / Android 17 e MagicOS 10 EU). Altri dispositivi HONOR e Huawei possono funzionare; le segnalazioni sono benvenute tramite "Segnala risultato" o su GitHub. Software libero con licenza GNU GPL v3.0, non affiliato a HONOR.

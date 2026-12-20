@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0
+
+- **Custom image icons for any app**: pick any image directly from an app's icon picker (**Pick image**), adjust it in a live editor (shape, fit/fill, scale, solid background removal, and empty padding trim), and share images back into Magic Themer via the translucent `ShareIconActivity`.
+- **Quick share to AI assistants (Ask AI)**: generates an offline style reference sheet from the active pack alongside a ready-made prompt tailored to the pack's visual style for Gemini, ChatGPT, and other AI tools (with clipboard fallback).
+- **Bulk workflows**: 2×2 / 3×3 AI batch grid prompts with auto-slicing, multi-image picker and multi-share queue with offline filename auto-matching (`BatchIconMatcher`), and per-pack saved style presets with rapid **Use & next**.
+- **Auto-match pack icon sizing & shape**: analyzes the active pack's optical fill and framing to size, trim, and match custom icons automatically, with **Match pack** / **Reset style** controls and 1% scale steps.
+- **On-device QA polish (HONOR MagicOS 11)**: pinned non-clipping dialog button footers on narrow cover displays, `ACTION_OPEN_DOCUMENT` multi-image picking to preserve real filenames on Android 13+, and durable chooser-callback handling so cancelling a batch AI share never leaves grid slicing armed.
+- Full English and Italian translations.
+
 ## 0.8.1
 
 - **Fixed: an updated theme could disappear from HONOR Themes.** When a theme gets a higher version without a new file name, HONOR Themes deletes the file during its next scan. In 0.8.0 this could happen after **Replace** in a save folder, or after overwriting a file in the picker. Updates now always get a new file name (`Name v2.hnt`, `Name v3.hnt`, …), and the old file is removed only once the new one is verified. Confirmed on a Magic V5 with MagicOS 11.

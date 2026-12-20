@@ -5,7 +5,14 @@ import java.nio.charset.StandardCharsets
 import java.util.Locale
 
 /** One icon assignment in a [SavedRecipe]. */
-data class SavedChoice(val packageName: String, val pack: String, val drawable: String)
+data class SavedChoice(val packageName: String, val pack: String, val drawable: String) {
+    val isCustomImage: Boolean get() = pack == CUSTOM_IMAGE_PACK
+
+    companion object {
+        const val CUSTOM_IMAGE_PACK = "@image"
+        fun customImage(packageName: String, fileName: String) = SavedChoice(packageName, CUSTOM_IMAGE_PACK, fileName)
+    }
+}
 
 /** The editor state that rebuilt a new theme, so it can be exported again after its pack updates. */
 data class SavedRecipe(
@@ -84,6 +91,10 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
 
     /** Private wallpaper files that saved recipes still use. */
     fun referencedWallpapers(): Set<String> = all().mapNotNullTo(hashSetOf()) { it.recipe?.wallpaperFile }
+
+    /** Private custom icon PNGs that saved recipes still use. */
+    fun referencedCustomIcons(): Set<String> =
+        all().flatMapTo(hashSetOf()) { it.recipe?.choices.orEmpty().filter { c -> c.isCustomImage }.map { c -> c.drawable } }
 
     private fun write(records: List<SavedTheme>) {
         val text = buildString {

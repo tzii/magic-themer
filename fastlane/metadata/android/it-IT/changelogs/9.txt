@@ -1,7 +1,5 @@
-- Aggiornamento automatico di Temi HONOR da Apri Temi (verificato 10/10 senza arresto forzato su MagicOS 11).
-- Gestisce pacchetti enormi fino a 220 MiB rispettando il limite HONOR di 20.000 icone (app installate con priorità su pacchetti come Arcticons) senza crash.
-- Scarta maschere/sfondi vuoti ed esporta direttamente le 31 icone giornaliere del calendario dinamico (calendar1..31.png) dal pacchetto.
-- Nomi file compatibili HONOR e incremento automatico della versione per aggiornare la cache.
-- Stato schermo persistente (ViewModel): piegare il telefono, tema scuro o rotazione non interrompono un'esportazione attiva.
-- Nuovo dialogo "Segnala risultato" (testo semplice, zero telemetria) per condividere la compatibilità del dispositivo.
-- Cartella di salvataggio predefinita, Temi salvati, sfondi dai pacchetti e traduzione italiana.
+- Aggiornamento automatico di Temi HONOR da Apri Temi su MagicOS 11 (senza arresto forzato).
+- Supporto fino a 220 MiB e 20.000 icone, con priorità alle app installate.
+- Maschere opzionali e icone calendario giornaliere reali (calendar1..31.png).
+- Nomi file sicuri per HONOR, stato preservato piegando/ruotando il telefono.
+- Cartella salvataggio, Temi salvati (Modifica di nuovo), sfondi, italiano e Segnala risultato.

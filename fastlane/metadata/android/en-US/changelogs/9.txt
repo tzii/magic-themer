@@ -1,7 +1,5 @@
-- Automatic HONOR Themes refresh via Open Themes (10/10 verified without force-stop on MagicOS 11).
-- Handles massive packs up to 220 MiB within HONOR's 20,000-icon limit (installed apps prioritized first on packs like Arcticons) with zero crashes.
-- Rejects blank fallback masks/backgrounds and exports real per-day live calendar sprites (calendar1..31.png) directly from the icon pack.
-- HONOR-safe filenames and automatic version bumps on re-export so cached previews refresh.
-- Retained screen state (ViewModel) so folding, dark mode, rotation, or font changes keep active exports running.
-- In-app Report result dialog (plain-text, zero telemetry) to share device compatibility results.
-- Save straight to a chosen folder, Saved themes list, pack wallpapers, and Italian translation.
+- Automatic HONOR Themes refresh via Open Themes on MagicOS 11 (no force-stop needed).
+- Handles large packs up to 220 MiB and 20,000 icons, prioritizing installed apps first.
+- Opt-in pack fallback masks and real per-day live calendar icons (calendar1..31.png).
+- HONOR-safe file names, automatic version bumps, and retained state across fold/rotate.
+- Save folder, Saved themes (Edit again), pack wallpapers, Italian UI, and zero-telemetry Report result.

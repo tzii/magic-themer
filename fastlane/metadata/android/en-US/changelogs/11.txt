@@ -1,0 +1,4 @@
+- Custom image icons: pick an image or share into Magic Themer, adjust shape, fit, scale, background removal, and padding trim.
+- Ask AI (offline): style reference sheet and prompt for Gemini/ChatGPT with zero internet access.
+- Bulk tools: 2x2/3x3 AI grid auto-slicer, multi-image filename-matched queue, and per-pack presets with Use & next.
+- Auto-match pack icon sizing and shape automatically.
