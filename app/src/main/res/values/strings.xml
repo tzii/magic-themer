@@ -507,5 +507,6 @@
     <string name="status_loading_batch_images">Loading %1$d images…</string>
     <string name="dialog_batch_queue_title">Import icons</string>
     <string name="batch_queue_summary">%1$d images · %2$d matched to apps</string>
+    <string name="batch_queue_summary_redacted">%1$d images · 0 matched (picker hid filenames — tap each row to assign, or share from Gallery)</string>
     <string name="batch_queue_tap_to_pick">Tap to pick app</string>
 </resources>

@@ -1,6 +1,7 @@
 package dev.magicthemer
 
 import android.app.Activity
+import android.app.PendingIntent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
@@ -2498,6 +2499,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pickCustomIconImage(target: ApplicationTarget) {
         vm.pendingCustomIconPackage = target.packageName
+        clearPendingBatchAiShare(clearArmedMode = true)
         persist()
         val picker = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES).setType("image/*")
@@ -2978,41 +2980,69 @@ class MainActivity : AppCompatActivity() {
             panel.addView(styleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         }
 
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            if (nextMissing != null) {
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    addView(button(getString(R.string.action_use_and_next), tonal = true) {
+                        dialogRef?.dismiss()
+                        saveCustomIconSelection(target, prepared, options, nextTarget = nextMissing)
+                    }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
+                    addView(button(getString(R.string.action_use_icon)) {
+                        dialogRef?.dismiss()
+                        saveCustomIconSelection(target, prepared, options, nextTarget = null)
+                    }, LinearLayout.LayoutParams(0, -1, 1f))
+                }, LinearLayout.LayoutParams(-1, -2))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                    addView(button(getString(R.string.action_cancel), borderless = true, allowWhileBusy = true) {
+                        dialogRef?.dismiss()
+                    }, LinearLayout.LayoutParams(-2, -2))
+                }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            } else {
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                    addView(button(getString(R.string.action_cancel), borderless = true, allowWhileBusy = true) {
+                        dialogRef?.dismiss()
+                    }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+                    addView(button(getString(R.string.action_use_icon)) {
+                        dialogRef?.dismiss()
+                        saveCustomIconSelection(target, prepared, options, nextTarget = null)
+                    }, LinearLayout.LayoutParams(-2, -2))
+                }, LinearLayout.LayoutParams(-1, -2))
+            }
+        }
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.sheet_icon_for_title, target.label))
-            .setView(NestedScrollView(this).apply { addView(panel) })
-            .setPositiveButton(R.string.action_use_icon) { _, _ ->
-                saveCustomIconSelection(target, prepared, options, nextTarget = null)
-            }
-            .apply {
-                if (nextMissing != null) {
-                    setNeutralButton(R.string.action_use_and_next) { _, _ ->
-                        saveCustomIconSelection(target, prepared, options, nextTarget = nextMissing)
-                    }
-                } else {
-                    setNeutralButton(R.string.action_pick_another) { _, _ -> pickCustomIconImage(target) }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
+            .setView(scrollableDialogBody(panel, footer))
             .create()
+        dialogRef = dialog
 
         val headerActions = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+        }
+        val headerItemParams = {
+            if (allowChangeTarget) LinearLayout.LayoutParams(0, -1, 1f)
+            else LinearLayout.LayoutParams(-2, -2)
         }
         if (allowChangeTarget) {
             headerActions.addView(button(getString(R.string.action_change_app), borderless = true) {
                 handedOff = true
                 dialog.dismiss()
                 chooseTargetForCustomImage(prepared, sampleIcons, packStyle)
-            }, LinearLayout.LayoutParams(-2, dp(48)))
+            }, headerItemParams().apply { marginEnd = dp(4) })
         }
-        if (nextMissing != null) {
-            headerActions.addView(button(getString(R.string.action_pick_another), borderless = true) {
-                dialog.dismiss()
-                pickCustomIconImage(target)
-            }, LinearLayout.LayoutParams(-2, dp(48)))
-        }
+        headerActions.addView(button(getString(R.string.action_pick_another), borderless = true) {
+            dialog.dismiss()
+            pickCustomIconImage(target)
+        }, headerItemParams())
         if (headerActions.childCount > 0) {
             panel.addView(headerActions, 0, LinearLayout.LayoutParams(-1, -2))
         }
@@ -3260,9 +3290,10 @@ class MainActivity : AppCompatActivity() {
         panel.addView(label(getString(R.string.batch_ai_prompt_tip), 12f, muted = true))
 
         var dialogRef: androidx.appcompat.app.AlertDialog? = null
-        fun rememberBatch() {
+        fun rememberBatch(armAutoSlice: Boolean) {
             vm.lastAiBatch = batch
-            vm.lastAiShareMode = AI_SHARE_MODE_BATCH
+            vm.lastAiShareMode = if (armAutoSlice) AI_SHARE_MODE_BATCH else ""
+            if (armAutoSlice) clearPendingBatchAiShare(clearArmedMode = false)
             persist()
             updateAppList()
         }
@@ -3272,47 +3303,84 @@ class MainActivity : AppCompatActivity() {
         }
 
         panel.addView(button(getString(R.string.action_import_ai_grid), tonal = true) {
-            rememberBatch()
+            rememberBatch(armAutoSlice = true)
             dialogRef?.dismiss()
             pickAiGridImage()
         }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
 
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.action_copy_prompt), tonal = true) {
+                    val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                    rememberBatch(armAutoSlice = true)
+                    copyPrompt(promptText)
+                    status.setText(R.string.status_ai_prompt_copied)
+                    dialogRef?.dismiss()
+                }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
+                addView(button(getString(R.string.action_share_to_ai)) {
+                    val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                    // Only arm automatic grid slicing after the user actually picks an external app in the chooser.
+                    rememberBatch(armAutoSlice = false)
+                    preferences.edit().putBoolean(AiShareChooserReceiver.KEY_PENDING_AI_BATCH_SHARE, true).apply()
+                    copyPrompt(promptText)
+                    val subject = getString(R.string.batch_ai_share_subject, selectedApps.size)
+                    val shareIntent = if (sheetFile.isFile) {
+                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", sheetFile)
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                            putExtra(Intent.EXTRA_TEXT, promptText)
+                            clipData = ClipData.newUri(contentResolver, subject, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                            putExtra(Intent.EXTRA_TEXT, promptText)
+                        }
+                    }
+                    dialogRef?.dismiss()
+                    val chooserTitle = getString(R.string.action_share_to_ai)
+                    val chooser = runCatching {
+                        val chosenIntent = Intent(this@MainActivity, AiShareChooserReceiver::class.java)
+                        val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or
+                            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+                        val chooserSender = PendingIntent.getBroadcast(
+                            this@MainActivity,
+                            AI_BATCH_SHARE_CHOSEN_REQUEST,
+                            chosenIntent,
+                            pendingFlags,
+                        ).intentSender
+                        Intent.createChooser(shareIntent, chooserTitle, chooserSender)
+                    }.getOrElse {
+                        clearPendingBatchAiShare(clearArmedMode = false)
+                        Intent.createChooser(shareIntent, chooserTitle)
+                    }
+                    runCatching { startActivity(chooser) }
+                        .onFailure {
+                            clearPendingBatchAiShare(clearArmedMode = false)
+                            status.setText(R.string.status_share_unavailable)
+                        }
+                        .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                addView(button(getString(R.string.action_close), borderless = true, allowWhileBusy = true) {
+                    dialogRef?.dismiss()
+                }, LinearLayout.LayoutParams(-2, -2))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        }
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.dialog_batch_ai_prompt_title, selectedApps.size))
-            .setView(NestedScrollView(this).apply { addView(panel) })
-            .setPositiveButton(R.string.action_share_to_ai) { _, _ ->
-                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
-                rememberBatch()
-                copyPrompt(promptText)
-                val subject = getString(R.string.batch_ai_share_subject, selectedApps.size)
-                val shareIntent = if (sheetFile.isFile) {
-                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sheetFile)
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, promptText)
-                        clipData = ClipData.newUri(contentResolver, subject, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                } else {
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, promptText)
-                    }
-                }
-                runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
-                    .onFailure { status.setText(R.string.status_share_unavailable) }
-                    .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
-            }
-            .setNeutralButton(R.string.action_copy_prompt) { _, _ ->
-                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
-                rememberBatch()
-                copyPrompt(promptText)
-                status.setText(R.string.status_ai_prompt_copied)
-            }
-            .setNegativeButton(R.string.action_close, null)
+            .setView(scrollableDialogBody(panel, footer))
             .create()
         dialogRef = dialog
         dialog.setOnDismissListener {
@@ -3750,23 +3818,27 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun pickMultipleCustomIcons() {
-        val picker = if (Build.VERSION.SDK_INT >= 33) {
+        // Prefer ACTION_OPEN_DOCUMENT so Android preserves real filenames for offline auto-matching;
+        // MediaStore.ACTION_PICK_IMAGES redacts DISPLAY_NAME to numeric media IDs on Android 13+.
+        val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "image/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        val fallback = if (Build.VERSION.SDK_INT >= 33) {
             Intent(MediaStore.ACTION_PICK_IMAGES).apply {
                 type = "image/*"
                 putExtra(MediaStore.EXTRA_PICK_IMAGES_MAX, MediaStore.getPickImagesMaxLimit().coerceIn(2, ShareIconActivity.MAX_SHARED_IMAGES))
             }
         } else {
-            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            Intent(Intent.ACTION_GET_CONTENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "image/*"
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
         }
-        val fallback = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "image/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-        }
+        clearPendingBatchAiShare(clearArmedMode = true)
+        persist()
         @Suppress("DEPRECATION")
         runCatching { startActivityForResult(picker, PICK_MULTIPLE_CUSTOM_ICONS) }
             .recoverCatching { startActivityForResult(fallback, PICK_MULTIPLE_CUSTOM_ICONS) }
@@ -3850,9 +3922,14 @@ class MainActivity : AppCompatActivity() {
         val summaryLabel = label("", 13f, muted = true)
         var dialogRef: androidx.appcompat.app.AlertDialog? = null
 
+        val redactedNames = BatchIconMatcher.areAllRedactedNames(items.map { it.displayName })
         fun syncCounts() {
             val assigned = items.count { it.target != null }
-            summaryLabel.text = getString(R.string.batch_queue_summary, items.size, assigned)
+            summaryLabel.text = if (assigned == 0 && redactedNames) {
+                getString(R.string.batch_queue_summary_redacted, items.size)
+            } else {
+                getString(R.string.batch_queue_summary, items.size, assigned)
+            }
             dialogRef?.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE)?.apply {
                 text = resources.getQuantityString(R.plurals.action_apply_n_icons, assigned, assigned)
                 isEnabled = assigned > 0
@@ -4249,47 +4326,67 @@ class MainActivity : AppCompatActivity() {
             cm?.setPrimaryClip(ClipData.newPlainText(getString(R.string.ai_prompt_clipboard_label), text))
         }
 
+        var dialogRef: androidx.appcompat.app.AlertDialog? = null
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(button(getString(R.string.action_copy_prompt), tonal = true) {
+                    val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                    clearPendingBatchAiShare(clearArmedMode = false)
+                    vm.lastAiTargetPackage = target.packageName
+                    vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
+                    persist()
+                    copyPrompt(promptText)
+                    status.setText(R.string.status_ai_prompt_copied)
+                    dialogRef?.dismiss()
+                }, LinearLayout.LayoutParams(0, -1, 1f).apply { marginEnd = dp(8) })
+                addView(button(getString(R.string.action_share_to_ai)) {
+                    val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
+                    clearPendingBatchAiShare(clearArmedMode = false)
+                    vm.lastAiTargetPackage = target.packageName
+                    vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
+                    persist()
+                    copyPrompt(promptText)
+                    val subject = getString(R.string.ai_share_subject, target.label)
+                    val shareIntent = if (sheetFile.isFile) {
+                        val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", sheetFile)
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "image/png"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                            putExtra(Intent.EXTRA_TEXT, promptText)
+                            clipData = ClipData.newUri(contentResolver, subject, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                    } else {
+                        Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                            putExtra(Intent.EXTRA_TEXT, promptText)
+                        }
+                    }
+                    dialogRef?.dismiss()
+                    runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
+                        .onFailure { status.setText(R.string.status_share_unavailable) }
+                        .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
+                }, LinearLayout.LayoutParams(0, -1, 1f))
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                addView(button(getString(R.string.action_close), borderless = true, allowWhileBusy = true) {
+                    dialogRef?.dismiss()
+                }, LinearLayout.LayoutParams(-2, -2))
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+        }
+
         val dialog = MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.dialog_ai_prompt_title, target.label))
-            .setView(NestedScrollView(this).apply { addView(panel) })
-            .setPositiveButton(R.string.action_share_to_ai) { _, _ ->
-                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
-                vm.lastAiTargetPackage = target.packageName
-                vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
-                persist()
-                copyPrompt(promptText)
-                val subject = getString(R.string.ai_share_subject, target.label)
-                val shareIntent = if (sheetFile.isFile) {
-                    val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", sheetFile)
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "image/png"
-                        putExtra(Intent.EXTRA_STREAM, uri)
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, promptText)
-                        clipData = ClipData.newUri(contentResolver, subject, uri)
-                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    }
-                } else {
-                    Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, subject)
-                        putExtra(Intent.EXTRA_TEXT, promptText)
-                    }
-                }
-                runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
-                    .onFailure { status.setText(R.string.status_share_unavailable) }
-                    .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
-            }
-            .setNeutralButton(R.string.action_copy_prompt) { _, _ ->
-                val promptText = promptInput.text.toString().trim().ifEmpty { defaultPrompt }
-                vm.lastAiTargetPackage = target.packageName
-                vm.lastAiShareMode = AI_SHARE_MODE_SINGLE
-                persist()
-                copyPrompt(promptText)
-                status.setText(R.string.status_ai_prompt_copied)
-            }
-            .setNegativeButton(R.string.action_close, null)
+            .setView(scrollableDialogBody(panel, footer))
             .create()
+        dialogRef = dialog
         dialog.setOnDismissListener {
             image.setImageDrawable(null)
             if (!previewBitmap.isRecycled) previewBitmap.recycle()
@@ -4400,6 +4497,13 @@ class MainActivity : AppCompatActivity() {
     private fun isAllowedExternalContentUri(uri: Uri): Boolean =
         ShareIconActivity.isAllowedExternalContentUri(uri.scheme, uri.authority, "$packageName.fileprovider")
 
+    private fun clearPendingBatchAiShare(clearArmedMode: Boolean) {
+        preferences.edit().putBoolean(AiShareChooserReceiver.KEY_PENDING_AI_BATCH_SHARE, false).apply()
+        if (clearArmedMode && vm.lastAiShareMode == AI_SHARE_MODE_BATCH) {
+            vm.lastAiShareMode = ""
+        }
+    }
+
     private fun consumePendingSharedImageIfReady() {
         val multi = vm.pendingSharedImageUris
         if (multi.isNotEmpty()) {
@@ -4411,6 +4515,9 @@ class MainActivity : AppCompatActivity() {
         vm.pendingSharedImageUri = null
         val uri = Uri.parse(raw)
         val batch = vm.lastAiBatch
+        if (batch != null && preferences.getString(AiShareChooserReceiver.KEY_LAST_AI_SHARE_MODE, "") == AI_SHARE_MODE_BATCH) {
+            vm.lastAiShareMode = AI_SHARE_MODE_BATCH
+        }
         if (vm.lastAiShareMode == AI_SHARE_MODE_BATCH && batch != null) {
             val knownCount = batch.packages.count { pkg -> targets().any { it.packageName == pkg } }
             if (knownCount >= 2) {
@@ -4955,14 +5062,50 @@ class MainActivity : AppCompatActivity() {
         return input
     }
 
-    private fun button(text: String, tonal: Boolean = false, outlined: Boolean = false, borderless: Boolean = false, action: () -> Unit): MaterialButton =
+    private fun scrollableDialogBody(panel: View, footer: View): View {
+        val scroll = NestedScrollView(this).apply { addView(panel) }
+        val divider = View(this).apply {
+            setBackgroundColor(color(com.google.android.material.R.attr.colorOutlineVariant))
+        }
+        val dividerHeight = dp(1)
+        return object : ViewGroup(this) {
+            init {
+                addView(scroll)
+                addView(divider)
+                addView(footer)
+            }
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val width = MeasureSpec.getSize(widthMeasureSpec)
+                val heightMode = MeasureSpec.getMode(heightMeasureSpec)
+                val maxHeight = MeasureSpec.getSize(heightMeasureSpec)
+                val childWidthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
+                val unbounded = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                footer.measure(childWidthSpec, if (heightMode == MeasureSpec.UNSPECIFIED) unbounded else MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST))
+                divider.measure(childWidthSpec, MeasureSpec.makeMeasureSpec(dividerHeight, MeasureSpec.EXACTLY))
+                val remaining = (maxHeight - footer.measuredHeight - dividerHeight).coerceAtLeast(0)
+                val scrollHeightSpec = if (heightMode == MeasureSpec.UNSPECIFIED) unbounded else MeasureSpec.makeMeasureSpec(remaining, MeasureSpec.AT_MOST)
+                scroll.measure(childWidthSpec, scrollHeightSpec)
+                val totalHeight = scroll.measuredHeight + dividerHeight + footer.measuredHeight
+                setMeasuredDimension(width, if (heightMode == MeasureSpec.EXACTLY) maxHeight else totalHeight)
+            }
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                val width = r - l
+                val scrollH = scroll.measuredHeight
+                scroll.layout(0, 0, width, scrollH)
+                divider.layout(0, scrollH, width, scrollH + dividerHeight)
+                footer.layout(0, scrollH + dividerHeight, width, scrollH + dividerHeight + footer.measuredHeight)
+            }
+        }
+    }
+
+    private fun button(text: String, tonal: Boolean = false, outlined: Boolean = false, borderless: Boolean = false, allowWhileBusy: Boolean = false, action: () -> Unit): MaterialButton =
         MaterialButton(this, null, when {
             borderless -> androidx.appcompat.R.attr.borderlessButtonStyle
             outlined -> com.google.android.material.R.attr.materialButtonOutlinedStyle
             tonal -> com.google.android.material.R.attr.materialButtonTonalStyle
             else -> com.google.android.material.R.attr.materialButtonStyle
         }).apply {
-            this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(48); setOnClickListener { if (!busy) action() }
+            this.text = text; isAllCaps = false; textSize = 14f; minHeight = dp(48); setOnClickListener { if (allowWhileBusy || !busy) action() }
         }
 
     private fun label(value: String, size: Float, muted: Boolean = false, bold: Boolean = false): TextView = TextView(this).apply {
@@ -5250,7 +5393,8 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_IMPORT_SHARED_ICON = "dev.magicthemer.action.IMPORT_SHARED_ICON"
         const val ACTION_IMPORT_SHARED_ICONS = "dev.magicthemer.action.IMPORT_SHARED_ICONS"
         private const val AI_SHARE_MODE_SINGLE = "single"
-        private const val AI_SHARE_MODE_BATCH = "batch"
+        private const val AI_SHARE_MODE_BATCH = AiShareChooserReceiver.AI_SHARE_MODE_BATCH
+        private const val AI_BATCH_SHARE_CHOSEN_REQUEST = 2901
         private const val AI_SHARE_RETENTION_MS = 10L * 60 * 1000
         private const val LAST_CONSUMED_SHARED_KEY = "lastConsumedSharedUri"
         private const val MENU_SAVED = 209

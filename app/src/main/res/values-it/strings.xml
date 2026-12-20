@@ -516,5 +516,6 @@
     <string name="status_loading_batch_images">Caricamento di %1$d immagini…</string>
     <string name="dialog_batch_queue_title">Importa icone</string>
     <string name="batch_queue_summary">%1$d immagini · %2$d associate</string>
+    <string name="batch_queue_summary_redacted">%1$d immagini · 0 associate (il selettore ha nascosto i nomi dei file — tocca ogni riga per assegnare o condividi dalla Galleria)</string>
     <string name="batch_queue_tap_to_pick">Tocca per scegliere l\'app</string>
 </resources>

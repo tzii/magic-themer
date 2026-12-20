@@ -9,13 +9,29 @@ import java.util.Locale
 object BatchIconMatcher {
     data class CandidateApp(val packageName: String, val label: String, val needsIcon: Boolean)
 
+    private val NUMERIC_STEM = Regex("^\\d+$")
     private val GENERIC_NAME_PATTERNS = listOf(
-        Regex("^\\d+$"),
+        NUMERIC_STEM,
         Regex("^(?:img|pxl|dsc|vid|mov|pic|screenshot|download|untitled|generated|output|export|render|gemini[\\s_\\-]generated|chatgpt|dall|midjourney|flux)(?:[_\\-\\s].*|\\d*)$"),
         Regex("^(?:photo|image|screen)(?:[\\s_\\-(]*\\d+)*[\\s_\\-)]*$"),
         Regex("^\\d{4}[-_]?\\d{2}[-_]?\\d{2}.*$"),
         Regex("^[0-9a-f]{16,}$"),
     )
+
+    /**
+     * True when every filename stem is a redacted numeric media ID (4+ digits, optionally
+     * prefixed with `image:` / `msf:` / `document:` from a content URI segment), as returned
+     * by Android's redacted photo picker.
+     */
+    fun areAllRedactedNames(displayNames: List<String>): Boolean =
+        displayNames.isNotEmpty() && displayNames.all { raw ->
+            val segment = raw.substringAfterLast('/').substringAfterLast('\\').trim()
+            val stripped = segment.replace(REDACTED_URI_PREFIX, "")
+            val stem = stripped.substringBeforeLast('.').trim()
+            stem.length >= 4 && NUMERIC_STEM.matches(stem)
+        }
+
+    private val REDACTED_URI_PREFIX = Regex("^(?:image|msf|document):", RegexOption.IGNORE_CASE)
     private val GENERIC_PKG_TAILS = setOf(
         "app", "android", "mobile", "free", "pro", "lite", "beta", "client", "main", "core", "release", "debug",
     )

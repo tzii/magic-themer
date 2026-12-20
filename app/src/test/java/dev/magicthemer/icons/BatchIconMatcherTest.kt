@@ -1,7 +1,9 @@
 package dev.magicthemer.icons
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BatchIconMatcherTest {
@@ -81,5 +83,14 @@ class BatchIconMatcherTest {
         assertNull(matches[2])
         assertNull(matches[3])
         assertEquals("com.example.cafe", matches[4])
+    }
+
+    @Test fun detectsRedactedNumericPickerNames() {
+        assertTrue(BatchIconMatcher.areAllRedactedNames(listOf("125134.png", "125135.jpg", "1000004821.webp")))
+        assertTrue(BatchIconMatcher.areAllRedactedNames(listOf("125134", "/storage/125135.png", "image:125136", "msf:1000004821")))
+        assertFalse(BatchIconMatcher.areAllRedactedNames(emptyList()))
+        assertFalse(BatchIconMatcher.areAllRedactedNames(listOf("1.png", "2.png")))
+        assertFalse(BatchIconMatcher.areAllRedactedNames(listOf("125134.png", "Freebuff.png")))
+        assertFalse(BatchIconMatcher.areAllRedactedNames(listOf("IMG_20261219.jpg")))
     }
 }
