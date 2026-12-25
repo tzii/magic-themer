@@ -2,6 +2,7 @@ package dev.magicthemer.theme
 
 import dev.magicthemer.Notice
 import dev.magicthemer.NoticeException
+import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStream
@@ -51,8 +52,12 @@ object ThemeEditor {
         val cache = File.createTempFile("theme-icons-", ".zip", file.absoluteFile.parentFile)
         try {
             val budget = Budget()
+            val scratch = ByteArray(32 * 1024)
+            val crc = CRC32()
+            val prefixBuf = ByteArray(pngSignature.size)
             var description: ByteArray? = null
             var foundIcons = false
+            var iconsDigestBytes: ByteArray? = null
             var outerNames: Set<String> = emptySet()
             var iconsPreview: ByteArray? = null
             ZipFile(file, StandardCharsets.UTF_8).use { zip ->
@@ -64,20 +69,24 @@ object ThemeEditor {
                     when (entry.name) {
                         "description.xml" -> {
                             require(entry.size <= MAX_METADATA_BYTES) { "Theme metadata exceeds 1 MiB." }
-                            val buffer = ByteArrayOutputStream()
-                            readEntry(zip, entry, budget, buffer, MAX_METADATA_BYTES.toLong())
+                            val buffer = ByteArrayOutputStream(entry.size.toInt().coerceAtLeast(256))
+                            readEntry(zip, entry, budget, buffer, MAX_METADATA_BYTES.toLong(), scratch, crc, prefixBuf)
                             description = buffer.toByteArray()
                         }
-                        "icons" -> cache.outputStream().use { sink ->
-                            readEntry(zip, entry, budget, sink)
-                            foundIcons = true
+                        "icons" -> {
+                            val iconsHash = MessageDigest.getInstance("SHA-256")
+                            BufferedOutputStream(cache.outputStream(), 64 * 1024).use { sink ->
+                                readEntry(zip, entry, budget, sink, MAX_MEMBER_BYTES, scratch, crc, prefixBuf, iconsHash)
+                                foundIcons = true
+                            }
+                            iconsDigestBytes = iconsHash.digest()
                         }
                         ICONS_PREVIEW -> if (!entry.isDirectory && entry.size in 3..MAX_PREVIEW_BYTES.toLong()) {
-                            val buffer = ByteArrayOutputStream()
-                            readEntry(zip, entry, budget, buffer, MAX_PREVIEW_BYTES.toLong())
+                            val buffer = ByteArrayOutputStream(entry.size.toInt())
+                            readEntry(zip, entry, budget, buffer, MAX_PREVIEW_BYTES.toLong(), scratch, crc, prefixBuf)
                             iconsPreview = buffer.toByteArray()
-                        } else readEntry(zip, entry, budget)
-                        else -> readEntry(zip, entry, budget)
+                        } else readEntry(zip, entry, budget, scratch = scratch, crc = crc, prefixBuf = prefixBuf)
+                        else -> readEntry(zip, entry, budget, scratch = scratch, crc = crc, prefixBuf = prefixBuf)
                     }
                 }
             }
@@ -93,13 +102,13 @@ object ThemeEditor {
                     val packageName = iconPackage(entry.name)
                     if (packageName != null && !entry.isDirectory) {
                         require(entry.size <= MAX_ICON_BYTES) { "Icon $packageName exceeds 512 KiB." }
-                        val prefix = readEntry(zip, entry, budget, limit = MAX_ICON_BYTES.toLong())
-                        require(prefix.contentEquals(pngSignature)) { "Icon $packageName is not a PNG." }
+                        val prefixLen = readEntry(zip, entry, budget, limit = MAX_ICON_BYTES.toLong(), scratch = scratch, crc = crc, prefixBuf = prefixBuf)
+                        require(prefixLen == pngSignature.size && prefixBuf.contentEquals(pngSignature)) { "Icon $packageName is not a PNG." }
                         paths.getOrPut(packageName) { mutableListOf() }.add(entry.name)
                         if (entry.name != "$packageName.png") onlyFlatPackageIcons = false
                     } else {
                         onlyFlatPackageIcons = false
-                        readEntry(zip, entry, budget)
+                        readEntry(zip, entry, budget, scratch = scratch, crc = crc, prefixBuf = prefixBuf)
                     }
                 }
             }
@@ -113,7 +122,7 @@ object ThemeEditor {
             return ThemeDocument(
                 file.absoluteFile, metadataText(xml, "title"), metadataText(xml, "designer"),
                 metadataText(xml, "briefInfo", "briefinfo"), mappedPaths.mapValues { it.value.first() },
-                warnings, repairable, "com.hihonor.android.launcher" in outerNames, iconsPreview, HOME_WALLPAPER in outerNames, innerEntryCount, cache, mappedPaths, digest(file), digest(cache),
+                warnings, repairable, "com.hihonor.android.launcher" in outerNames, iconsPreview, HOME_WALLPAPER in outerNames, innerEntryCount, cache, mappedPaths, digest(file), requireNotNull(iconsDigestBytes),
             )
         } catch (failure: Error) {
             cache.delete(); throw failure
@@ -126,11 +135,15 @@ object ThemeEditor {
 
     fun readIcon(document: ThemeDocument, packageName: String): ByteArray? {
         val name = document.iconEntries[packageName] ?: return null
-        ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { zip ->
-            val entry = zip.getEntry(name) ?: return null
-            val buffer = ByteArrayOutputStream()
-            readEntry(zip, entry, Budget(), buffer, MAX_ICON_BYTES.toLong())
-            return buffer.toByteArray()
+        return synchronized(document.zipLock) {
+            if (document.closed || !document.iconsFile.isFile) return@synchronized null
+            val zip = document.iconsZip()
+            val entry = zip.getEntry(name) ?: return@synchronized null
+            val expected = entry.size.toInt().coerceIn(0, MAX_ICON_BYTES)
+            val buffer = ByteArrayOutputStream(expected.coerceAtLeast(64))
+            val scratch = ByteArray(expected.coerceIn(1024, 16 * 1024))
+            readEntry(zip, entry, Budget(), buffer, MAX_ICON_BYTES.toLong(), scratch)
+            buffer.toByteArray()
         }
     }
 
@@ -138,11 +151,15 @@ object ThemeEditor {
     fun readInnerEntry(document: ThemeDocument, entryName: String): ByteArray? {
         if (entryName.isEmpty() || entryName.contains('\\') || ".." in entryName) return null
         return runCatching {
-            ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { zip ->
-                val entry = zip.getEntry(entryName)?.takeUnless { it.isDirectory } ?: return@use null
-                if (entry.size !in 1..MAX_ICON_BYTES) return@use null
-                ByteArrayOutputStream(entry.size.toInt()).also { buffer ->
-                    readEntry(zip, entry, Budget(), buffer, MAX_ICON_BYTES.toLong())
+            synchronized(document.zipLock) {
+                if (document.closed || !document.iconsFile.isFile) return@synchronized null
+                val zip = document.iconsZip()
+                val entry = zip.getEntry(entryName)?.takeUnless { it.isDirectory } ?: return@synchronized null
+                if (entry.size !in 1..MAX_ICON_BYTES) return@synchronized null
+                val expected = entry.size.toInt()
+                val scratch = ByteArray(expected.coerceIn(1024, 16 * 1024))
+                ByteArrayOutputStream(expected).also { buffer ->
+                    readEntry(zip, entry, Budget(), buffer, MAX_ICON_BYTES.toLong(), scratch)
                 }.toByteArray()
             }
         }.getOrNull()
@@ -150,8 +167,9 @@ object ThemeEditor {
 
     /** Lists top-level fallback assets (`icon_mask.png`, `icon_border.png`, `icon_background*.png`) in `icons`. */
     fun listFallbackEntries(document: ThemeDocument): List<String> = runCatching {
-        ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { zip ->
-            zip.entries().asSequence()
+        synchronized(document.zipLock) {
+            if (document.closed || !document.iconsFile.isFile) return@synchronized emptyList()
+            document.iconsZip().entries().asSequence()
                 .filter { !it.isDirectory && isFallbackAssetName(it.name) }
                 .map { it.name }
                 .sorted()
@@ -325,7 +343,13 @@ object ThemeEditor {
     }
 
     /** Disposes only the private icons copy made by [open], leaving the source untouched. */
-    fun close(document: ThemeDocument) { document.iconsFile.delete() }
+    fun close(document: ThemeDocument) {
+        synchronized(document.zipLock) {
+            document.closed = true
+            document.closeIconsZip()
+            document.iconsFile.delete()
+        }
+    }
 
     private fun rewriteIcons(
         document: ThemeDocument,
@@ -442,27 +466,41 @@ object ThemeEditor {
         }.toList()
     }
 
-    /** Fully reads a member, checking its actual size and CRC; returns its first PNG-signature-sized bytes. */
-    private fun readEntry(zip: ZipFile, entry: ZipEntry, budget: Budget, sink: OutputStream? = null, limit: Long = MAX_MEMBER_BYTES): ByteArray {
+    /** Fully reads a member, checking its actual size and CRC; populates [prefixBuf] with leading bytes and returns how many were written. */
+    private fun readEntry(
+        zip: ZipFile,
+        entry: ZipEntry,
+        budget: Budget,
+        sink: OutputStream? = null,
+        limit: Long = MAX_MEMBER_BYTES,
+        scratch: ByteArray = ByteArray(32 * 1024),
+        crc: CRC32 = CRC32(),
+        prefixBuf: ByteArray? = null,
+        digest: MessageDigest? = null,
+    ): Int {
         require(entry.size in 0..limit) { "Archive member exceeds its supported size: ${entry.name}" }
-        val prefix = ByteArrayOutputStream(pngSignature.size)
-        val crc = CRC32()
+        crc.reset()
+        var prefixCount = 0
         var bytesRead = 0L
         zip.getInputStream(entry).use { input ->
-            val buffer = ByteArray(32 * 1024)
             while (true) {
-                val count = input.read(buffer)
+                val count = input.read(scratch)
                 if (count < 0) break
                 bytesRead += count
                 require(bytesRead <= limit) { "Expanded archive member exceeds its supported size." }
                 budget.add(count.toLong())
-                crc.update(buffer, 0, count)
-                if (prefix.size() < pngSignature.size) prefix.write(buffer, 0, minOf(count, pngSignature.size - prefix.size()))
-                sink?.write(buffer, 0, count)
+                crc.update(scratch, 0, count)
+                if (prefixBuf != null && prefixCount < prefixBuf.size) {
+                    val copy = minOf(count, prefixBuf.size - prefixCount)
+                    scratch.copyInto(prefixBuf, prefixCount, 0, copy)
+                    prefixCount += copy
+                }
+                digest?.update(scratch, 0, count)
+                sink?.write(scratch, 0, count)
             }
         }
         require(bytesRead == entry.size && crc.value == entry.crc) { "Corrupt ZIP member: ${entry.name}" }
-        return prefix.toByteArray()
+        return prefixCount
     }
 
     private fun iconPackage(path: String): String? {

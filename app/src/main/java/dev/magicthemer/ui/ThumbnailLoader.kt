@@ -31,11 +31,17 @@ class ThumbnailLoader(private val render: (String, Int) -> Bitmap?) {
         { runnable -> Thread(runnable, "magic-thumbnail").apply { isDaemon = true } },
         ThreadPoolExecutor.AbortPolicy(),
     )
-    private val cache = object : LruCache<Request, Bitmap>(16 * 1024 * 1024) {
+    private val cache = object : LruCache<Request, Bitmap>(
+        minOf(16 * 1024 * 1024, (Runtime.getRuntime().maxMemory() / 8L).toInt().coerceAtLeast(4 * 1024 * 1024)),
+    ) {
         override fun sizeOf(key: Request, value: Bitmap): Int = value.allocationByteCount
         // Eviction releases only the cache reference: visible ImageViews may
         // still own these bitmaps, so recycling here would break their drawing.
     }
+    private var placeholderSurface: Int? = null
+    private var placeholderInk: ColorStateList? = null
+    private var placeholderRadius: Float = 0f
+    private var placeholderInset: Int = 0
     private val bindings = WeakHashMap<ImageView, Binding>()
     private val pending = hashMapOf<Request, Pending>()
     private var nextToken = 0L
@@ -129,20 +135,32 @@ class ThumbnailLoader(private val render: (String, Int) -> Bitmap?) {
     }
 
     private fun placeholder(view: ImageView) {
-        val context = view.context
-        val density = context.resources.displayMetrics.density
-        val surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY)
-        val ink = MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY)
-        view.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 12 * density
-            setColor(surface)
+        var surface = placeholderSurface
+        var ink = placeholderInk
+        if (surface == null || ink == null) {
+            val context = view.context
+            val density = context.resources.displayMetrics.density
+            surface = MaterialColors.getColor(context, com.google.android.material.R.attr.colorSurfaceContainerHighest, Color.LTGRAY)
+            ink = ColorStateList.valueOf(MaterialColors.getColor(context, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.DKGRAY))
+            placeholderSurface = surface
+            placeholderInk = ink
+            placeholderRadius = 12 * density
+            placeholderInset = (12 * density).toInt()
+        }
+        val existingBg = view.background as? GradientDrawable
+        if (existingBg != null) {
+            existingBg.setColor(surface)
+        } else {
+            view.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = placeholderRadius
+                setColor(surface)
+            }
         }
         view.scaleType = ImageView.ScaleType.FIT_CENTER
-        val inset = (12 * density).toInt()
-        view.setPadding(inset, inset, inset, inset)
+        view.setPadding(placeholderInset, placeholderInset, placeholderInset, placeholderInset)
         view.setImageResource(android.R.drawable.ic_menu_gallery)
-        view.imageTintList = ColorStateList.valueOf(ink)
+        view.imageTintList = ink
     }
 
     private fun show(view: ImageView, bitmap: Bitmap) {

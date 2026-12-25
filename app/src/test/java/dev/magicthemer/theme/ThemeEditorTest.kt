@@ -58,13 +58,44 @@ class ThemeEditorTest {
         assertEquals(mapOf("com.example.first" to "com.example.first.png", "com.example.second" to "res/drawable/com.example.second.png"), document.iconEntries)
         assertArrayEquals(png, ThemeEditor.readIcon(document, "com.example.first"))
         assertArrayEquals(png, ThemeEditor.readIcon(document, "com.example.second"))
+        // Repeated reads reuse the cached inner ZipFile and still release it cleanly on close().
+        assertArrayEquals(png, ThemeEditor.readIcon(document, "com.example.first"))
+        assertArrayEquals(assets.getValue("theme.xml"), ThemeEditor.readInnerEntry(document, "theme.xml"))
         assertNull(ThemeEditor.readIcon(document, "com.example.missing"))
         assertArrayEquals(original, source.readBytes())
         val cache = document.iconsFile
         assertTrue(cache.isFile)
         ThemeEditor.close(document)
         assertFalse(cache.exists())
+        assertNull(ThemeEditor.readIcon(document, "com.example.first"))
         assertArrayEquals(original, source.readBytes())
+    }
+
+    @Test fun concurrentReadIconAndCloseNeverLeaksIconsFile() {
+        val source = theme()
+        val document = ThemeEditor.open(source)
+        val cache = document.iconsFile
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val reader = Thread {
+            started.countDown()
+            try {
+                repeat(200) {
+                    val bytes = ThemeEditor.readIcon(document, "com.example.first")
+                    if (bytes != null) assertArrayEquals(png, bytes)
+                }
+            } catch (t: Throwable) {
+                errors += t
+            }
+        }
+        reader.start()
+        started.await()
+        Thread.yield()
+        ThemeEditor.close(document)
+        reader.join(5_000)
+        assertTrue("Unexpected error during concurrent readIcon/close: $errors", errors.isEmpty())
+        assertFalse(cache.exists())
+        assertNull(ThemeEditor.readIcon(document, "com.example.first"))
     }
 
     @Test fun editsMetadataAndMergesIconsWhilePreservingOtherContents() {
