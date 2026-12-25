@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Refreshed launcher icon: the same mascot with flat, bolder shading and a larger four-colour app tile, so it stays readable at small sizes. The themed (monochrome) icon, store icon, README icon and website mascot match.
+- Refreshed launcher icon: the same mascot with flat, bolder shading, a larger four-colour app tile and a deeper background, so it stays readable at small sizes. The themed (monochrome) icon, store icon, README icon and website mascot match.
 
 ## 0.9.0
 

@@ -2,7 +2,8 @@
 
 The mascot is a little mint ghost holding a four-colour app tile. Since v4 it is
 drawn from simple vector shapes defined in `qa/prepare_launcher_icon.py`, so one
-design produces every launcher asset. Since v5 every shape is a flat colour.
+design produces every launcher asset. Since v5 every mascot shape is a flat
+colour.
 
 - `magic-themer-icon.svg`: full-colour standalone icon showing the central 72dp
   launcher viewport. Square edges let the consuming platform choose its own mask.
@@ -12,12 +13,13 @@ design produces every launcher asset. Since v5 every shape is a flat colour.
 The same script also writes `docs/images/mascot.svg` (the website mascot,
 without the star and with a dark outline, so the pale head also reads on the
 light theme) and the Android resources
-`app/src/main/res/drawable/ic_launcher_foreground.xml` and
-`ic_launcher_monochrome.xml`.
+`ic_launcher_background.xml`, `ic_launcher_foreground.xml` and
+`ic_launcher_monochrome.xml` in `app/src/main/res/drawable/`.
 
-Background colour: `#1C474D` (`@color/launcher_background`). The artwork stays
-within 32dp of the canvas centre (currently 31.842dp), inside Android's 33dp safe
-circle. The script fails if a shape crosses that limit.
+The background is a radial teal gradient, lightest behind the head
+(`@drawable/ic_launcher_background`). The artwork stays within 32dp of the canvas
+centre (currently 31.918dp), inside Android's 33dp safe circle. The
+script fails if a shape crosses that limit.
 
 The monochrome layer is built with shapely from the same shapes, following the
 `MONOCHROME` recipe in the script. Leaf, tail, body, card, paws and head are
@@ -50,8 +52,9 @@ alpha mask of the previous PNGs so their rounded corners keep the same shape.
   became airbrushed gradients. The eyes and tiles are brighter, and the low tail
   tapers into a soft wisp.
 - v5 (current): flat two-tone shading instead of gradients, for legibility at
-  launcher sizes. The app tile is larger and its colours are stronger. The glow,
-  the shines, the second leaf and three of the four stars are gone. The original
+  launcher sizes. The app tile is larger and its colours are stronger. The aura,
+  most shines, the second leaf and three of the four stars are gone,
+  and a gradient background adds the depth. The original
   v0.6 trace was removed from the repository; it remains in Git history.
 
 ## Verification — 25 December 2026 (v5)
