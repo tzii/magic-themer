@@ -36,6 +36,8 @@ jobs:
       # AGP installs Android SDK Platform 37 automatically if the runner image does not preinstall it.
       # No keystore.properties exists here, so the release APK is built unsigned:
       # this only proves that the R8-shrunk release variant still compiles.
+      # Skip :app:lintVitalRelease because :app:lintDebug already runs the full lint suite
+      # over the exact same app/src/main sources, manifest, and resources.
       - name: Build, test and lint
         run: >-
           ./gradlew --stacktrace
@@ -43,6 +45,7 @@ jobs:
           :app:testDebugUnitTest
           :app:lintDebug
           :app:assembleRelease
+          -x :app:lintVitalRelease
           :qa:iconpack:assembleDebug
 
       - name: Upload debug APK

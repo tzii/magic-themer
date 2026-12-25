@@ -22,6 +22,12 @@ Magic Themer is prepared for **[F-Droid](https://f-droid.org/)** (official repos
 
 ## Local Reproducibility Verification
 
+To prove release determinism with Gradle build and configuration caching enabled in `gradle.properties`, bypass both caches and force task re-execution on each build (this also keeps signing credentials out of `.gradle/configuration-cache`):
+
+```bash
+./gradlew --no-build-cache --no-configuration-cache --rerun-tasks :app:clean :app:assembleRelease
+```
+
 ### v0.9.0 (code 12)
 
 Two consecutive clean release builds (`./gradlew :app:clean :app:assembleRelease`) with JDK 25 / Gradle 9.9.2 / AGP 9.5.3 produced byte-for-byte identical signed APKs matching the published release asset:

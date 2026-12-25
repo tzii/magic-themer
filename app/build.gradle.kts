@@ -6,7 +6,10 @@ plugins {
 
 // Release signing stays outside Git: copy keystore.properties.example to keystore.properties.
 val keystoreProperties = Properties().apply {
-    rootProject.file("keystore.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+    providers.fileContents(rootProject.layout.projectDirectory.file("keystore.properties"))
+        .asBytes
+        .orNull
+        ?.let { load(it.inputStream()) }
 }
 
 android {
@@ -55,7 +58,7 @@ android {
     testOptions {
         unitTests.all {
             listOf("magicthemer.corpusDir", "magicthemer.corpusOut", "magicthemer.corpusStrict").forEach { prop ->
-                System.getProperty(prop)?.let { value -> it.systemProperty(prop, value) }
+                providers.systemProperty(prop).orNull?.let { value -> it.systemProperty(prop, value) }
             }
         }
     }
