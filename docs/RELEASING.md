@@ -37,13 +37,13 @@ The unsigned release APK cannot be installed. Do not attach it as the public ins
 The project website (`docs/index.html`, served by GitHub Pages from `main`) links straight to the APK file, so update it once the release and its APK exist:
 
 - both **Download** buttons: `releases/download/vX.Y.Z/Magic-Themer-X.Y.Z.apk`
-- the release line under the hero buttons: version, APK size and the `releases/tag/vX.Y.Z` checksum link
-- the **Ready to theme?** section: its text and the button label
+- the release metadata line under the hero buttons: version, APK size and the `releases/tag/vX.Y.Z` checksum link
+- the **Download Magic Themer** section: its text and the button label
 - `softwareVersion` in the JSON-LD block in `<head>`
 - the **Download APK (vX.Y.Z)** label at the top of `README.md`
 - Fastlane release notes in `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and `fastlane/metadata/android/it-IT/changelogs/<versionCode>.txt` (for F-Droid / Obtainium)
 
-Search both files for the previous version number to find every reference, but leave the application ID notes ("From v0.7.1 …") as they are. If the APK size changed noticeably, also update `1.6 MB` in the website's privacy section and the README's feature list.
+Search both files for the previous version number to find every reference, but leave the application ID notes ("From v0.7.1 …") as they are. If the APK size changed noticeably, also update `~2 MB` in the website's privacy section and the README's feature list.
 
 ## Existing release key
 

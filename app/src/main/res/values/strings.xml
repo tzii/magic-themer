@@ -34,9 +34,9 @@
     <string name="source_choose_title">Choose a source</string>
     <string name="source_choose_subtitle">An installed pack or an existing HONOR theme</string>
     <string name="source_imported_fallback">Imported theme</string>
-    <string name="source_editing_copy">Editing a copy · %1$d icons</string>
-    <string name="source_editing_copy_with_pack">Editing a copy · %1$d icons · %2$s selected</string>
-    <string name="source_pack_counts">%1$d icons · %2$d app mappings</string>
+    <string name="source_editing_copy">Editing copy (%1$d icons)</string>
+    <string name="source_editing_copy_with_pack">Editing copy (%1$d icons), %2$s</string>
+    <string name="source_pack_counts">%1$d icons, %2$d mapped apps</string>
 
     <!-- Tabs -->
     <string name="tab_apps">Apps</string>
@@ -60,33 +60,31 @@
     <string name="switch_original_icons">Original icons</string>
     <string name="summary_finding_apps">Finding installed apps…</string>
     <string name="summary_all_themed">Every app has a theme icon</string>
-    <string name="summary_all_themed_with_unthemeable">Every app has a theme icon · %1$d can\'t be themed</string>
+    <string name="summary_all_themed_with_unthemeable">Every app has a theme icon (%1$d unthemeable)</string>
     <string name="summary_no_apps_match">No apps match</string>
-    <string name="summary_unthemeable_detail">Renamed builds HONOR can\'t theme · tap for details</string>
+    <string name="summary_unthemeable_detail">Renamed builds HONOR can\'t theme</string>
     <plurals name="summary_matches">
-        <item quantity="one">%1$d match · best first</item>
-        <item quantity="other">%1$d matches · best first</item>
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
     </plurals>
     <string name="summary_themed_of_total">%1$d of %2$d apps themed</string>
-    <string name="summary_themed_of_total_with_unthemeable">%1$d of %2$d apps themed · %3$d can\'t be themed</string>
+    <string name="summary_themed_of_total_with_unthemeable">%1$d of %2$d apps themed (%3$d unthemeable)</string>
 
-    <!-- App status badges -->
+    <!-- App status badges (exceptions and manual overrides only) -->
     <string name="status_customized">Customized</string>
-    <string name="status_customized_in_theme">Customized · in theme</string>
-    <string name="status_customized_unthemeable">Customized · HONOR can\'t theme this build</string>
-    <string name="status_unthemeable">HONOR can\'t theme this build</string>
+    <string name="status_customized_in_theme">Customized — in theme</string>
+    <string name="status_customized_unthemeable">Customized — HONOR can\'t theme</string>
+    <string name="status_unthemeable">HONOR can\'t theme</string>
     <string name="status_needs_icon">Needs icon</string>
-    <string name="status_needs_icon_original">Needs icon · using original</string>
-    <string name="status_needs_icon_unavailable">Needs icon · artwork unavailable</string>
-    <string name="status_needs_icon_unreadable">Needs icon · image cannot be read</string>
-    <string name="status_themed_pack">Themed · pack</string>
-    <string name="status_themed_imported">Themed · imported</string>
-    <string name="status_themed_imported_unavailable">Themed · imported\nReplacement unavailable</string>
+    <string name="status_needs_icon_original">Needs icon — original</string>
+    <string name="status_needs_icon_unavailable">Needs icon — artwork unavailable</string>
+    <string name="status_needs_icon_unreadable">Needs icon — unreadable</string>
+    <string name="status_themed_imported_unavailable">Replacement unavailable</string>
     <string name="a11y_original_and_themed">original and themed icons</string>
 
     <!-- Pack icons page -->
     <string name="icon_summary_empty">Choose a pack to browse its artwork</string>
-    <string name="icon_summary_count">%1$d of %2$d icons · alternatives included</string>
+    <string name="icon_summary_count">%1$d of %2$d icons</string>
 
     <!-- Theme page -->
     <string name="section_details">Details</string>
@@ -99,22 +97,20 @@
     <string name="format_hnt">HONOR (.hnt)</string>
     <string name="format_hwt">Compatibility (.hwt)</string>
     <string name="switch_whole_pack">Whole icon pack</string>
-    <string name="note_whole_pack">Include every app the pack covers, even apps that aren\'t installed on this phone.</string>
+    <string name="note_whole_pack">Includes mapped apps that aren\'t installed yet.</string>
     <string name="switch_style_unmatched">Style unmatched apps</string>
-    <string name="note_style_unmatched">Export the pack\'s mask, backgrounds and overlay so HONOR can style apps without a dedicated icon.</string>
-    <string name="note_style_unmatched_unavailable">This icon pack doesn\'t define fallback masks or backgrounds.</string>
+    <string name="note_style_unmatched">Includes pack masks, backgrounds, and overlays for unthemed apps.</string>
     <string name="switch_live_calendar">Live calendar icon</string>
-    <string name="note_live_calendar">Export the icon pack\'s daily calendar icons (days 1–31) so HONOR Calendar shows the pack\'s artwork for today\'s date automatically.</string>
-    <string name="note_live_calendar_unavailable">This icon pack doesn\'t define dynamic calendar icons.</string>
+    <string name="note_live_calendar">Exports daily calendar icons (1–31) for HONOR Calendar.</string>
     <string name="action_apply_whole_pack">Apply whole pack to theme</string>
-    <string name="action_pack_applied_again">Pack applied · apply again</string>
+    <string name="action_pack_applied_again">Apply pack again</string>
     <string name="switch_replace_icons">Replace existing icon set</string>
-    <string name="note_replace_icons">When applying a pack, drop the theme\'s old app icons instead of keeping those the pack doesn\'t cover.</string>
-    <string name="note_file_spec">192 px PNG icons · always saved as a new file</string>
+    <string name="note_replace_icons">Drops the theme\'s old app icons instead of keeping uncovered ones.</string>
+    <string name="note_file_spec">192 px PNG icons, always saved as a new file.</string>
     <string name="switch_repair_compatibility">Repair theme compatibility</string>
-    <string name="note_repair_compatibility">Convert this minimal legacy theme to the experimental HONOR profile; your icons and designer credit are preserved.</string>
+    <string name="note_repair_compatibility">Experimental. Upgrades this legacy theme to the HONOR profile while keeping icons and designer credit.</string>
     <string name="switch_refresh_preview">Refresh preview image</string>
-    <string name="note_refresh_preview">Redraw the preview Themes shows for this theme from its icons, on a dark or light background that suits them. On for previews made by Magic Themer; off keeps the author\'s artwork.</string>
+    <string name="note_refresh_preview">Redraws the HONOR Themes preview from the current icons. Off keeps the author\'s artwork.</string>
 
     <!-- Status messages -->
     <string name="status_initial">Choose a pack or open a theme to begin.</string>
@@ -196,11 +192,11 @@
     <string name="sheet_choose_app_title">Choose an app</string>
     <string name="sheet_choose_app_subtitle">Use %1$s for…</string>
     <string name="sheet_suggested_header">Suggested icons</string>
-    <string name="sheet_suggested_count">Suggested icons (%1$d) · tap to choose</string>
-    <string name="sheet_suggested_none">No close suggestions · browse all icons below</string>
+    <string name="sheet_suggested_count">Suggested icons (%1$d)</string>
+    <string name="sheet_suggested_none">No close suggestions</string>
     <string name="sheet_all_pack_icons">All pack icons</string>
     <string name="sheet_all_pack_icons_count">All pack icons (%1$d)</string>
-    <string name="sheet_matching_icons_count">Matching icons (%1$d) · best first</string>
+    <string name="sheet_matching_icons_count">Matching icons (%1$d)</string>
 
     <!-- Dialogs -->
     <string name="dialog_unthemeable_title">HONOR can\'t theme %1$s</string>
@@ -344,7 +340,7 @@
     <string name="section_wallpaper">Wallpaper</string>
     <string name="action_choose_wallpaper">Choose</string>
     <string name="action_remove_wallpaper">Remove</string>
-    <string name="note_wallpaper">Experimental, needs a phone check: applying the whole theme in HONOR Themes sets it as the home and lock screen wallpaper. Applying only Icons leaves your wallpaper alone.</string>
+    <string name="note_wallpaper">Experimental. Applies when installing the whole theme; Customize → Icons keeps your current wallpaper.</string>
     <string name="wallpaper_none">No wallpaper. Your current wallpaper stays.</string>
     <string name="wallpaper_keeps_theme">Keeps this theme\'s own wallpaper.</string>
     <string name="wallpaper_chosen">Wallpaper chosen</string>
@@ -424,7 +420,7 @@
 
     <!-- Custom icon images & AI assistant share -->
     <string name="share_receive_icon_label">Use as app icon</string>
-    <string name="status_customized_image">Customized · image</string>
+    <string name="status_customized_image">Customized — image</string>
     <string name="action_pick_image">Pick image</string>
     <string name="action_ask_ai">Ask AI</string>
     <string name="action_use_icon">Use icon</string>
@@ -449,10 +445,10 @@
     <string name="custom_icon_fit_fill">Fill</string>
     <string name="custom_icon_fit_fit">Fit</string>
     <string name="custom_icon_remove_background">Remove solid background</string>
-    <string name="custom_icon_size_label">Size · %1$d%%</string>
+    <string name="custom_icon_size_label">Size (%1$d%%)</string>
     <string name="status_preparing_ai_prompt">Building style reference sheet…</string>
     <string name="error_ai_prompt_failed">Couldn\'t prepare the AI prompt: %1$s</string>
-    <string name="dialog_ai_prompt_title">Ask AI · %1$s</string>
+    <string name="dialog_ai_prompt_title">Ask AI: %1$s</string>
     <string name="ai_prompt_intro">Shares a reference sheet matching %1$s along with a ready-made prompt for Gemini, ChatGPT, or another AI app.</string>
     <string name="ai_prompt_intro_generic">Shares the original app icon along with a ready-made prompt for Gemini, ChatGPT, or another AI app.</string>
     <string name="ai_prompt_preview_description">Generated icon style reference sheet</string>
@@ -490,7 +486,7 @@
     <string name="batch_ai_grid_3x3">3×3 (up to 9)</string>
     <string name="batch_ai_selected_count">%1$d of %2$d selected</string>
     <string name="batch_ai_select_first">Select first</string>
-    <string name="dialog_batch_ai_prompt_title">Ask AI · %1$d apps</string>
+    <string name="dialog_batch_ai_prompt_title">Ask AI: %1$d apps</string>
     <string name="batch_ai_prompt_intro">Shares a numbered %2$d×%3$d grid for %1$d apps with style samples from %4$s, plus a ready-made prompt.</string>
     <string name="batch_ai_prompt_intro_generic">Shares a numbered %2$d×%3$d grid for %1$d apps with their original icons, plus a ready-made prompt.</string>
     <string name="batch_ai_prompt_tip">When the AI returns the grid image, share it back to Magic Themer (or tap Import AI grid) to slice and apply every icon at once.</string>
@@ -506,7 +502,7 @@
     <string name="status_batch_icons_applied_skipped">Applied %1$d custom icons (%2$d blank skipped).</string>
     <string name="status_loading_batch_images">Loading %1$d images…</string>
     <string name="dialog_batch_queue_title">Import icons</string>
-    <string name="batch_queue_summary">%1$d images · %2$d matched to apps</string>
-    <string name="batch_queue_summary_redacted">%1$d images · 0 matched (picker hid filenames — tap each row to assign, or share from Gallery)</string>
+    <string name="batch_queue_summary">%2$d of %1$d images matched</string>
+    <string name="batch_queue_summary_redacted">%1$d images, 0 matched (picker hid filenames — tap a row to assign or share from Gallery)</string>
     <string name="batch_queue_tap_to_pick">Tap to pick app</string>
 </resources>

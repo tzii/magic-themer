@@ -10,8 +10,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def count(ui, prefix):
-    node = ui.await_text(prefix + " (", contains=True)
-    return int(re.search(r"\((\d+)\)", node.get("text", "")).group(1)), node
+    pattern = re.compile(r"^" + re.escape(prefix) + r" \((\d+)\)$")
+    for _ in range(75):
+        for node in ui.state():
+            match = pattern.match(node.get("text", ""))
+            if match is not None:
+                return int(match.group(1)), node
+        import time
+        time.sleep(0.4)
+    raise AssertionError(f"Filter chip for {prefix!r} did not appear")
 
 
 def main():

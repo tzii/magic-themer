@@ -34,9 +34,9 @@
     <string name="source_choose_title">Scegli una sorgente</string>
     <string name="source_choose_subtitle">Un pacchetto di icone installato o un tema HONOR esistente</string>
     <string name="source_imported_fallback">Tema importato</string>
-    <string name="source_editing_copy">Modifica di una copia · %1$d icone</string>
-    <string name="source_editing_copy_with_pack">Modifica di una copia · %1$d icone · %2$s selezionato</string>
-    <string name="source_pack_counts">%1$d icone · %2$d app mappate</string>
+    <string name="source_editing_copy">Modifica copia (%1$d icone)</string>
+    <string name="source_editing_copy_with_pack">Modifica copia (%1$d icone), %2$s</string>
+    <string name="source_pack_counts">%1$d icone, %2$d app mappate</string>
 
     <!-- Tabs -->
     <string name="tab_apps">App</string>
@@ -60,34 +60,32 @@
     <string name="switch_original_icons">Icone originali</string>
     <string name="summary_finding_apps">Ricerca delle app installate…</string>
     <string name="summary_all_themed">Ogni app ha un\'icona del tema</string>
-    <string name="summary_all_themed_with_unthemeable">Ogni app ha un\'icona del tema · %1$d non personalizzabili</string>
+    <string name="summary_all_themed_with_unthemeable">Ogni app ha un\'icona del tema (%1$d non personalizzabili)</string>
     <string name="summary_no_apps_match">Nessuna app trovata</string>
-    <string name="summary_unthemeable_detail">Build rinominate non personalizzabili da HONOR · tocca per dettagli</string>
+    <string name="summary_unthemeable_detail">Build rinominate non personalizzabili da HONOR</string>
     <plurals name="summary_matches">
-        <item quantity="one">%1$d risultato · migliori in alto</item>
-        <item quantity="many">%1$d risultati · migliori in alto</item>
-        <item quantity="other">%1$d risultati · migliori in alto</item>
+        <item quantity="one">%1$d risultato</item>
+        <item quantity="many">%1$d risultati</item>
+        <item quantity="other">%1$d risultati</item>
     </plurals>
     <string name="summary_themed_of_total">%1$d app su %2$d con tema</string>
-    <string name="summary_themed_of_total_with_unthemeable">%1$d app su %2$d con tema · %3$d non personalizzabili</string>
+    <string name="summary_themed_of_total_with_unthemeable">%1$d app su %2$d con tema (%3$d non personalizzabili)</string>
 
     <!-- App status badges -->
     <string name="status_customized">Personalizzata</string>
-    <string name="status_customized_in_theme">Personalizzata · nel tema</string>
-    <string name="status_customized_unthemeable">Personalizzata · HONOR non può personalizzare questa build</string>
-    <string name="status_unthemeable">HONOR non può personalizzare questa build</string>
+    <string name="status_customized_in_theme">Personalizzata — nel tema</string>
+    <string name="status_customized_unthemeable">Personalizzata — non personalizzabile da HONOR</string>
+    <string name="status_unthemeable">Non personalizzabile da HONOR</string>
     <string name="status_needs_icon">Senza icona</string>
-    <string name="status_needs_icon_original">Senza icona · usa originale</string>
-    <string name="status_needs_icon_unavailable">Senza icona · grafica non disponibile</string>
-    <string name="status_needs_icon_unreadable">Senza icona · immagine illeggibile</string>
-    <string name="status_themed_pack">Con tema · pacchetto</string>
-    <string name="status_themed_imported">Con tema · importata</string>
-    <string name="status_themed_imported_unavailable">Con tema · importata\nSostituzione non disponibile</string>
+    <string name="status_needs_icon_original">Senza icona — originale</string>
+    <string name="status_needs_icon_unavailable">Senza icona — grafica non disponibile</string>
+    <string name="status_needs_icon_unreadable">Senza icona — illeggibile</string>
+    <string name="status_themed_imported_unavailable">Sostituzione non disponibile</string>
     <string name="a11y_original_and_themed">icona originale e icona del tema</string>
 
     <!-- Pack icons page -->
     <string name="icon_summary_empty">Scegli un pacchetto per sfogliare le icone</string>
-    <string name="icon_summary_count">%1$d di %2$d icone · alternative incluse</string>
+    <string name="icon_summary_count">%1$d di %2$d icone</string>
 
     <!-- Theme page -->
     <string name="section_details">Dettagli</string>
@@ -100,22 +98,20 @@
     <string name="format_hnt">HONOR (.hnt)</string>
     <string name="format_hwt">Compatibilità (.hwt)</string>
     <string name="switch_whole_pack">Intero pacchetto di icone</string>
-    <string name="note_whole_pack">Includi tutte le app supportate dal pacchetto, anche quelle non installate su questo telefono.</string>
+    <string name="note_whole_pack">Include le app mappate anche se non installate.</string>
     <string name="switch_style_unmatched">Stile per app senza icona</string>
-    <string name="note_style_unmatched">Esporta maschera, sfondi e cornice del pacchetto così HONOR può adattare le app prive di icona dedicata.</string>
-    <string name="note_style_unmatched_unavailable">Questo pacchetto non definisce maschere o sfondi di fallback.</string>
+    <string name="note_style_unmatched">Esporta maschera, sfondi e cornice per le app senza icona.</string>
     <string name="switch_live_calendar">Icona calendario dinamica</string>
-    <string name="note_live_calendar">Esporta le icone calendario giornaliere del pacchetto (giorni 1–31) così Calendario HONOR mostra automaticamente la grafica del giorno corrente.</string>
-    <string name="note_live_calendar_unavailable">Questo pacchetto non definisce icone calendario dinamiche.</string>
+    <string name="note_live_calendar">Esporta le icone giornaliere (1–31) per Calendario HONOR.</string>
     <string name="action_apply_whole_pack">Applica l\'intero pacchetto al tema</string>
-    <string name="action_pack_applied_again">Pacchetto applicato · applica di nuovo</string>
+    <string name="action_pack_applied_again">Applica pacchetto di nuovo</string>
     <string name="switch_replace_icons">Sostituisci set di icone esistente</string>
-    <string name="note_replace_icons">Quando applichi un pacchetto, rimuovi le vecchie icone del tema invece di mantenere quelle non coperte dal pacchetto.</string>
-    <string name="note_file_spec">Icone PNG 192 px · salvato sempre come nuovo file</string>
+    <string name="note_replace_icons">Rimuove le vecchie icone del tema invece di mantenere quelle scoperte.</string>
+    <string name="note_file_spec">Icone PNG 192 px, salvate sempre come nuovo file.</string>
     <string name="switch_repair_compatibility">Ripara compatibilità tema</string>
-    <string name="note_repair_compatibility">Converti questo tema legacy minimale nel profilo sperimentale HONOR; icone e nome autore vengono mantenuti.</string>
+    <string name="note_repair_compatibility">Sperimentale. Converte questo tema legacy nel profilo HONOR mantenendo icone e autore.</string>
     <string name="switch_refresh_preview">Aggiorna immagine di anteprima</string>
-    <string name="note_refresh_preview">Ridisegna dalle sue icone l\'anteprima che Temi mostra per questo tema, su uno sfondo scuro o chiaro adatto. Attivo per le anteprime create da Magic Themer; disattivato mantiene la grafica dell\'autore.</string>
+    <string name="note_refresh_preview">Ridisegna l\'anteprima di Temi HONOR dalle icone attuali. Disattivato mantiene la grafica dell\'autore.</string>
 
     <!-- Status messages -->
     <string name="status_initial">Scegli un pacchetto o apri un tema per iniziare.</string>
@@ -200,11 +196,11 @@
     <string name="sheet_choose_app_title">Scegli un\'app</string>
     <string name="sheet_choose_app_subtitle">Usa %1$s per…</string>
     <string name="sheet_suggested_header">Icone suggerite</string>
-    <string name="sheet_suggested_count">Icone suggerite (%1$d) · tocca per scegliere</string>
-    <string name="sheet_suggested_none">Nessun suggerimento vicino · sfoglia tutte le icone sotto</string>
+    <string name="sheet_suggested_count">Icone suggerite (%1$d)</string>
+    <string name="sheet_suggested_none">Nessun suggerimento vicino</string>
     <string name="sheet_all_pack_icons">Tutte le icone del pacchetto</string>
     <string name="sheet_all_pack_icons_count">Tutte le icone del pacchetto (%1$d)</string>
-    <string name="sheet_matching_icons_count">Icone corrispondenti (%1$d) · migliori in alto</string>
+    <string name="sheet_matching_icons_count">Icone corrispondenti (%1$d)</string>
 
     <!-- Dialogs -->
     <string name="dialog_unthemeable_title">HONOR non può personalizzare %1$s</string>
@@ -348,7 +344,7 @@
     <string name="section_wallpaper">Sfondo</string>
     <string name="action_choose_wallpaper">Scegli</string>
     <string name="action_remove_wallpaper">Rimuovi</string>
-    <string name="note_wallpaper">Sperimentale, da verificare sul telefono: applicando l\'intero tema in Temi HONOR diventa lo sfondo della schermata Home e di blocco. Applicando solo le Icone lo sfondo resta invariato.</string>
+    <string name="note_wallpaper">Sperimentale. Si applica installando l\'intero tema; Personalizza → Icone lascia lo sfondo attuale.</string>
     <string name="wallpaper_none">Nessuno sfondo. Resta quello attuale.</string>
     <string name="wallpaper_keeps_theme">Mantiene lo sfondo di questo tema.</string>
     <string name="wallpaper_chosen">Sfondo scelto</string>
@@ -431,7 +427,7 @@
 
     <!-- Immagini icona personalizzate e condivisione IA -->
     <string name="share_receive_icon_label">Usa come icona app</string>
-    <string name="status_customized_image">Personalizzata · immagine</string>
+    <string name="status_customized_image">Personalizzata — immagine</string>
     <string name="action_pick_image">Scegli immagine</string>
     <string name="action_ask_ai">Chiedi all\'IA</string>
     <string name="action_use_icon">Usa icona</string>
@@ -456,10 +452,10 @@
     <string name="custom_icon_fit_fill">Riempi</string>
     <string name="custom_icon_fit_fit">Adatta</string>
     <string name="custom_icon_remove_background">Rimuovi sfondo uniforme</string>
-    <string name="custom_icon_size_label">Dimensione · %1$d%%</string>
+    <string name="custom_icon_size_label">Dimensione (%1$d%%)</string>
     <string name="status_preparing_ai_prompt">Creazione scheda di stile…</string>
     <string name="error_ai_prompt_failed">Impossibile preparare il prompt IA: %1$s</string>
-    <string name="dialog_ai_prompt_title">Chiedi all\'IA · %1$s</string>
+    <string name="dialog_ai_prompt_title">Chiedi all\'IA: %1$s</string>
     <string name="ai_prompt_intro">Condivide una scheda di riferimento nello stile di %1$s insieme a un prompt pronto per Gemini, ChatGPT o un\'altra app IA.</string>
     <string name="ai_prompt_intro_generic">Condivide l\'icona originale dell\'app insieme a un prompt pronto per Gemini, ChatGPT o un\'altra app IA.</string>
     <string name="ai_prompt_preview_description">Scheda di riferimento dello stile dell\'icona</string>
@@ -498,7 +494,7 @@
     <string name="batch_ai_grid_3x3">3×3 (fino a 9)</string>
     <string name="batch_ai_selected_count">%1$d di %2$d selezionate</string>
     <string name="batch_ai_select_first">Prime app</string>
-    <string name="dialog_batch_ai_prompt_title">Chiedi all\'IA · %1$d app</string>
+    <string name="dialog_batch_ai_prompt_title">Chiedi all\'IA: %1$d app</string>
     <string name="batch_ai_prompt_intro">Condivide una griglia numerata %2$d×%3$d per %1$d app con esempi di %4$s e un prompt pronto.</string>
     <string name="batch_ai_prompt_intro_generic">Condivide una griglia numerata %2$d×%3$d per %1$d app con le icone originali e un prompt pronto.</string>
     <string name="batch_ai_prompt_tip">Quando l\'IA restituisce l\'immagine a griglia, condividila con Magic Themer (o tocca Importa griglia IA) per ritagliare e applicare tutte le icone insieme.</string>
@@ -515,7 +511,7 @@
     <string name="status_batch_icons_applied_skipped">Applicate %1$d icone personalizzate (%2$d vuote saltate).</string>
     <string name="status_loading_batch_images">Caricamento di %1$d immagini…</string>
     <string name="dialog_batch_queue_title">Importa icone</string>
-    <string name="batch_queue_summary">%1$d immagini · %2$d associate</string>
-    <string name="batch_queue_summary_redacted">%1$d immagini · 0 associate (il selettore ha nascosto i nomi dei file — tocca ogni riga per assegnare o condividi dalla Galleria)</string>
+    <string name="batch_queue_summary">%2$d di %1$d immagini associate</string>
+    <string name="batch_queue_summary_redacted">%1$d immagini, 0 associate (il selettore ha nascosto i nomi — tocca una riga o condividi dalla Galleria)</string>
     <string name="batch_queue_tap_to_pick">Tocca per scegliere l\'app</string>
 </resources>

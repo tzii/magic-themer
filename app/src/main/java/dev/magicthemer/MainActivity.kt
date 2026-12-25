@@ -427,20 +427,20 @@ class MainActivity : AppCompatActivity() {
             scrollFlags = AppBarLayout.LayoutParams.SCROLL_FLAG_SCROLL or AppBarLayout.LayoutParams.SCROLL_FLAG_ENTER_ALWAYS or AppBarLayout.LayoutParams.SCROLL_FLAG_SNAP
         }
         appBar.addView(toolbar, scrollsAway().apply { height = dp(56) })
-        sourceArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(8)) }
+        sourceArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), dp(4)) }
         // Shown until a source is chosen; afterwards the card changes the pack and the menu opens themes.
         sourceButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         choosePackButton = button(getString(R.string.action_choose_pack), tonal = true) { choosePack() }
         importButton = button(getString(R.string.action_open_hnt), outlined = true) { confirmDiscard(R.string.dialog_discard_open_message, ::openThemePicker) }
-        sourceButtons.addView(choosePackButton, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(8) })
-        sourceButtons.addView(importButton, LinearLayout.LayoutParams(0, dp(52), 1f))
-        sourceArea.addView(sourceButtons, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        sourceButtons.addView(choosePackButton, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(8) })
+        sourceButtons.addView(importButton, LinearLayout.LayoutParams(0, dp(48), 1f))
+        sourceArea.addView(sourceButtons, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
         val card = MaterialCardView(this).apply {
-            cardElevation = 0f; radius = dp(20).toFloat(); strokeWidth = 0
+            cardElevation = 0f; radius = dp(16).toFloat(); strokeWidth = 0
             setCardBackgroundColor(color(com.google.android.material.R.attr.colorSurfaceContainerLow))
             setOnClickListener { if (!busy) choosePack() }
         }
-        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(16), dp(10), dp(8), dp(10)) }
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(14), dp(8), dp(8), dp(8)) }
         sourceIcon = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }
         row.addView(sourceIcon, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(14) })
         val labels = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -528,7 +528,7 @@ class MainActivity : AppCompatActivity() {
         iconList = recycler(iconAdapter, true)
         iconPage.addView(iconList, LinearLayout.LayoutParams(-1, 0, 1f))
         val themeScroll = NestedScrollView(this).apply { isFillViewport = true }
-        val themePage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(20)) }
+        val themePage = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(4), dp(20), dp(16)) }
         themeScroll.addView(themePage)
         sectionHeading(themePage, getString(R.string.section_details))
         titleInput = editorField(themePage, getString(R.string.field_theme_name), 64, false).apply { setText(saved?.getString("title") ?: preferences.getString("title", DEFAULT_TITLE)) }
@@ -537,36 +537,40 @@ class MainActivity : AppCompatActivity() {
         sectionHeading(themePage, getString(R.string.section_icons))
         wholePack = MaterialSwitch(this).apply {
             setText(R.string.switch_whole_pack)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("whole") ?: preferences.getBoolean("whole", true)
             setOnCheckedChangeListener { _, _ -> if (ready) { persist(); refreshUi() } }
         }
-        themePage.addView(wholePack, LinearLayout.LayoutParams(-1, dp(56)))
-        themePage.addView(label(getString(R.string.note_whole_pack), 13f, muted = true))
+        themePage.addView(wholePack, LinearLayout.LayoutParams(-1, -2))
+        themePage.addView(label(getString(R.string.note_whole_pack), 12f, muted = true))
         styleUnmatched = MaterialSwitch(this).apply {
             setText(R.string.switch_style_unmatched)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("styleUnmatched") ?: preferences.getBoolean("styleUnmatched", false)
             setOnCheckedChangeListener { _, _ -> if (ready) persist() }
         }
-        themePage.addView(styleUnmatched, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
-        styleUnmatchedNote = label(getString(R.string.note_style_unmatched), 13f, muted = true)
+        themePage.addView(styleUnmatched, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        styleUnmatchedNote = label(getString(R.string.note_style_unmatched), 12f, muted = true)
         themePage.addView(styleUnmatchedNote)
         liveCalendar = MaterialSwitch(this).apply {
             setText(R.string.switch_live_calendar)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("liveCalendar") ?: preferences.getBoolean("liveCalendar", false)
             setOnCheckedChangeListener { _, _ -> if (ready) persist() }
         }
-        themePage.addView(liveCalendar, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
-        liveCalendarNote = label(getString(R.string.note_live_calendar), 13f, muted = true)
+        themePage.addView(liveCalendar, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        liveCalendarNote = label(getString(R.string.note_live_calendar), 12f, muted = true)
         themePage.addView(liveCalendarNote)
         applyPackButton = button(getString(R.string.action_apply_whole_pack), tonal = true) { applyWholePack() }
-        themePage.addView(applyPackButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        themePage.addView(applyPackButton, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         replaceIcons = MaterialSwitch(this).apply {
             setText(R.string.switch_replace_icons)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("replace") ?: preferences.getBoolean("replace", false)
             setOnCheckedChangeListener { _, _ -> if (ready) { persist(); refreshUi() } }
         }
-        themePage.addView(replaceIcons, LinearLayout.LayoutParams(-1, dp(56)))
-        replaceNote = label(getString(R.string.note_replace_icons), 13f, muted = true)
+        themePage.addView(replaceIcons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        replaceNote = label(getString(R.string.note_replace_icons), 12f, muted = true)
         themePage.addView(replaceNote)
         sectionHeading(themePage, getString(R.string.section_wallpaper))
         val wallpaperRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -577,49 +581,51 @@ class MainActivity : AppCompatActivity() {
             }
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
-        wallpaperRow.addView(wallpaperImage, LinearLayout.LayoutParams(dp(72), dp(128)))
+        wallpaperRow.addView(wallpaperImage, LinearLayout.LayoutParams(dp(64), dp(112)))
         val wallpaperText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        wallpaperSummary = label("", 15f)
+        wallpaperSummary = label("", 14f)
         wallpaperText.addView(wallpaperSummary, LinearLayout.LayoutParams(-1, -2))
         val wallpaperButtons = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         wallpaperChoose = button(getString(R.string.action_choose_wallpaper), tonal = true) { if (!busy) chooseWallpaper() }
         wallpaperButtons.addView(wallpaperChoose, LinearLayout.LayoutParams(-2, -2))
         wallpaperRemove = button(getString(R.string.action_remove_wallpaper), borderless = true) { if (!busy) setWallpaper(null, "") }
         wallpaperButtons.addView(wallpaperRemove, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
-        wallpaperText.addView(wallpaperButtons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        wallpaperRow.addView(wallpaperText, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(16) })
+        wallpaperText.addView(wallpaperButtons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        wallpaperRow.addView(wallpaperText, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(14) })
         themePage.addView(wallpaperRow, LinearLayout.LayoutParams(-1, -2))
-        themePage.addView(label(getString(R.string.note_wallpaper), 13f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        themePage.addView(label(getString(R.string.note_wallpaper), 12f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         sectionHeading(themePage, getString(R.string.section_file))
         val formatLayout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply {
             hint = getString(R.string.field_theme_format); endIconMode = TextInputLayout.END_ICON_DROPDOWN_MENU
         }
         val formats = formatLabels()
         formatInput = MaterialAutoCompleteTextView(formatLayout.context).apply {
-            inputType = 0; textSize = 16f; setPadding(dp(16), dp(16), dp(16), dp(16))
+            inputType = 0; textSize = 15f; setPadding(dp(16), dp(14), dp(16), dp(14))
             setAdapter(ArrayAdapter(this@MainActivity, android.R.layout.simple_dropdown_item_1line, formats))
             setText(formats[if (extension == "hwt") 1 else 0], false)
             setOnItemClickListener { _, _, index, _ -> extension = if (index == 1) "hwt" else "hnt"; if (ready) persist() }
         }
         formatLayout.addView(formatInput)
         themePage.addView(formatLayout, LinearLayout.LayoutParams(-1, -2))
-        themePage.addView(label(getString(R.string.note_file_spec), 13f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        themePage.addView(label(getString(R.string.note_file_spec), 12f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         repairCompatibility = MaterialSwitch(this).apply {
             setText(R.string.switch_repair_compatibility)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("repair") ?: preferences.getBoolean("repair", true)
             // A repair always redraws the preview, so the refresh switch steps aside.
             setOnCheckedChangeListener { _, _ -> if (ready) { persist(); updateRefreshPreviewVisibility() } }
         }
-        themePage.addView(repairCompatibility, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
-        repairNote = label(getString(R.string.note_repair_compatibility), 13f, muted = true)
+        themePage.addView(repairCompatibility, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        repairNote = label(getString(R.string.note_repair_compatibility), 12f, muted = true)
         themePage.addView(repairNote)
         refreshPreview = MaterialSwitch(this).apply {
             setText(R.string.switch_refresh_preview)
+            minimumHeight = dp(48)
             isChecked = saved?.getBoolean("refreshPreview") ?: preferences.getBoolean("refreshPreview", false)
             setOnCheckedChangeListener { _, _ -> if (ready) persist() }
         }
-        themePage.addView(refreshPreview, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(8) })
-        refreshPreviewNote = label(getString(R.string.note_refresh_preview), 13f, muted = true)
+        themePage.addView(refreshPreview, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        refreshPreviewNote = label(getString(R.string.note_refresh_preview), 12f, muted = true)
         themePage.addView(refreshPreviewNote)
         pages = listOf(appPage, iconPage, themeScroll)
         pages.forEach { body.addView(it, FrameLayout.LayoutParams(-1, -1)) }
@@ -914,7 +920,7 @@ class MainActivity : AppCompatActivity() {
         defaults[packageName]?.let { mapping ->
             val key = "pack:${defaultData!!.pack.packageName}:${mapping.drawableName}"
             if (defaultData.isDrawableAvailable(mapping.drawableName) && key !in failedIcons)
-                return AppIconState(key, getString(R.string.status_themed_pack))
+                return AppIconState(key, "")
             return unavailablePackIconState(packageName)
         }
         return preservedImportedIconState(packageName) ?: AppIconState(original, getString(R.string.status_needs_icon), needsIcon = true)
@@ -934,7 +940,7 @@ class MainActivity : AppCompatActivity() {
             return when {
                 replacementUnavailable -> AppIconState(key, getString(R.string.status_themed_imported_unavailable), customized = previouslyCustomized)
                 previouslyCustomized -> AppIconState(key, getString(R.string.status_customized_in_theme), customized = true)
-                else -> AppIconState(key, getString(R.string.status_themed_imported))
+                else -> AppIconState(key, "")
             }
         }
         return null
@@ -1056,9 +1062,11 @@ class MainActivity : AppCompatActivity() {
         else if (source?.iconEntries?.isNotEmpty() == true) thumbnails.bind(sourceIcon, "theme:${source.sourceFile.name}:${source.iconEntries.keys.first()}", 128)
         else { thumbnails.unbind(sourceIcon); sourceIcon.setImageResource(android.R.drawable.ic_menu_gallery) }
         val hasFallback = activePack?.fallbackStyle?.hasAssets == true
-        styleUnmatchedNote.setText(if (activePack == null || hasFallback) R.string.note_style_unmatched else R.string.note_style_unmatched_unavailable)
+        styleUnmatched.visibility = if (hasFallback) View.VISIBLE else View.GONE
+        styleUnmatchedNote.visibility = styleUnmatched.visibility
         val hasCalendar = activePack?.calendarMappings?.isNotEmpty() == true
-        liveCalendarNote.setText(if (activePack == null || hasCalendar) R.string.note_live_calendar else R.string.note_live_calendar_unavailable)
+        liveCalendar.visibility = if (hasCalendar) View.VISIBLE else View.GONE
+        liveCalendarNote.visibility = liveCalendar.visibility
         applyPackButton.visibility = if (source == null) View.GONE else View.VISIBLE
         replaceIcons.visibility = if (source == null) View.GONE else View.VISIBLE
         replaceNote.visibility = if (source == null) View.GONE else View.VISIBLE
@@ -4689,7 +4697,7 @@ class MainActivity : AppCompatActivity() {
         val heading = label(text, 14f, bold = true).apply {
             setTextColor(color(androidx.appcompat.R.attr.colorPrimary)); ViewCompat.setAccessibilityHeading(this, true)
         }
-        parent.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20); bottomMargin = dp(10) })
+        parent.addView(heading, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16); bottomMargin = dp(6) })
     }
 
     private fun showReportResultDialog() {
@@ -5095,13 +5103,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun editorField(parent: LinearLayout, hint: String, limit: Int, multiline: Boolean): TextInputEditText {
-        val layout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply { this.hint = hint; isCounterEnabled = true; counterMaxLength = limit }
+        val layout = TextInputLayout(this, null, com.google.android.material.R.attr.textInputStyle).apply { this.hint = hint }
         val input = TextInputEditText(layout.context).apply {
-            filters = arrayOf(InputFilter.LengthFilter(limit)); textSize = 16f
+            filters = arrayOf(InputFilter.LengthFilter(limit)); textSize = 15f
             if (multiline) { minLines = 2; maxLines = 4; gravity = Gravity.TOP; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE }
             else setSingleLine()
         }
-        layout.addView(input); parent.addView(layout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        layout.addView(input); parent.addView(layout, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(10) })
         return input
     }
 
