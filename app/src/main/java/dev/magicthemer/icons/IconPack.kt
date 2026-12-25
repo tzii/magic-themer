@@ -31,6 +31,8 @@ data class PackData(
     val unavailableDrawables: Set<String> = emptySet(),
     val fallbackStyle: PackFallbackStyle = PackFallbackStyle(),
     val calendarMappings: List<CalendarMapping> = emptyList(),
+    /** Resource IDs resolved during [IconPackRepository.load] to avoid repeated JNI lookups. */
+    internal val drawableIds: Map<String, Int> = emptyMap(),
 ) {
     /** Existence only: a resource may still fail to decode when its preview is requested. */
     fun isDrawableAvailable(name: String): Boolean = name !in unavailableDrawables

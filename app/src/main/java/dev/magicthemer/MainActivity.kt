@@ -1565,68 +1565,98 @@ class MainActivity : AppCompatActivity() {
             }
             val previewWanted = previewPackages.toHashSet()
             val previewIcons = HashMap<String, Bitmap>()
+            // Bounded LRU cache of encoded PNGs keyed by artworkKey avoids re-rendering and
+            // re-compressing the same drawable when dozens of OEM packages share one icon.
+            val pngBuffer = ByteArrayOutputStream(16 * 1024)
+            val pngCache = object : LinkedHashMap<String, ByteArray>(128, 0.75f, true) {
+                var cachedBytes = 0L
+                fun putBounded(key: String, value: ByteArray) {
+                    if (value.size > EXPORT_PNG_CACHE_MAX_BYTES) return
+                    remove(key)?.let { cachedBytes -= it.size }
+                    put(key, value)
+                    cachedBytes += value.size
+                    val iter = entries.iterator()
+                    while (cachedBytes > EXPORT_PNG_CACHE_MAX_BYTES && iter.hasNext()) {
+                        cachedBytes -= iter.next().value.size
+                        iter.remove()
+                    }
+                }
+            }
+            val missingArtwork = HashSet<String>()
             var missing = 0; var omittedForBudget = 0; var bytes = 0L; var addedNew = 0
             val reserveEntries = ThemeDynamicAssets.MAX_BACKGROUNDS + 35
             val editReserveBytes = (ThemeDynamicAssets.MAX_BACKGROUNDS + 33).toLong() * ThemeArchive.MAX_ICON_BYTES
+            fun acceptEncodedIcon(pkg: String, png: ByteArray, renderedBitmap: Bitmap? = null) {
+                if (streamedIcons != null) {
+                    if (streamedIcons.canAccept(png.size)) {
+                        streamedIcons.addIcon(pkg, png)
+                        bytes += png.size
+                        if (pkg in previewWanted) {
+                            val previewBmp = if (renderedBitmap != null) {
+                                Bitmap.createScaledBitmap(renderedBitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                            } else {
+                                decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)
+                            }
+                            previewBmp?.let { previewIcons[pkg] = it }
+                        }
+                    } else {
+                        omittedForBudget++
+                    }
+                } else {
+                    val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
+                    val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
+                    if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
+                        replacements!![pkg] = png
+                        if (isNew) addedNew++
+                        bytes += png.size
+                        if (pkg in previewWanted) {
+                            val previewBmp = if (renderedBitmap != null) {
+                                Bitmap.createScaledBitmap(renderedBitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                            } else {
+                                decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)
+                            }
+                            previewBmp?.let { previewIcons[pkg] = it }
+                        }
+                    } else {
+                        omittedForBudget++
+                    }
+                }
+            }
             val output = File.createTempFile("export-", ".$format", workDir)
             try {
                 candidates.forEachIndexed { index, candidate ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
                     when (candidate) {
                         is RenderCandidate.PackIcon -> {
-                            val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
-                            if (bitmap == null) missing++ else try {
-                                val png = encodePngBitmap(appCtx, bitmap)
-                                if (png.size > ThemeArchive.MAX_ICON_BYTES) {
+                            val cachedPng = pngCache[candidate.artworkKey]
+                            if (cachedPng != null) {
+                                acceptEncodedIcon(candidate.packageName, cachedPng)
+                            } else if (candidate.artworkKey in missingArtwork) {
+                                missing++
+                            } else {
+                                val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
+                                if (bitmap == null) {
+                                    missingArtwork += candidate.artworkKey
                                     missing++
-                                } else if (streamedIcons != null) {
-                                    if (streamedIcons.canAccept(png.size)) {
-                                        streamedIcons.addIcon(candidate.packageName, png)
-                                        bytes += png.size
-                                        if (candidate.packageName in previewWanted) previewIcons[candidate.packageName] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
+                                } else try {
+                                    val png = encodePngBitmap(appCtx, bitmap, pngBuffer)
+                                    if (png.size > ThemeArchive.MAX_ICON_BYTES) {
+                                        missingArtwork += candidate.artworkKey
+                                        missing++
                                     } else {
-                                        omittedForBudget++
+                                        pngCache.putBounded(candidate.artworkKey, png)
+                                        acceptEncodedIcon(candidate.packageName, png, bitmap)
                                     }
-                                } else {
-                                    val pkg = candidate.packageName
-                                    val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
-                                    val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
-                                    if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
-                                        replacements!![pkg] = png
-                                        if (isNew) addedNew++
-                                        bytes += png.size
-                                        if (pkg in previewWanted) previewIcons[pkg] = Bitmap.createScaledBitmap(bitmap, ThemePreviewRenderer.SOURCE_ICON_SIZE, ThemePreviewRenderer.SOURCE_ICON_SIZE, true)
-                                    } else {
-                                        omittedForBudget++
-                                    }
-                                }
-                            } finally { bitmap.recycle() }
+                                } finally { bitmap.recycle() }
+                            }
                         }
                         is RenderCandidate.CustomImage -> {
                             val pngFile = File(vmRef.customIconsDir, candidate.fileName)
                             val png = if (isPrivateName(candidate.fileName) && pngFile.isFile) runCatching { pngFile.readBytes() }.getOrNull() else null
                             if (png == null || !isValidPngBytes(png) || png.size > ThemeArchive.MAX_ICON_BYTES) {
                                 missing++
-                            } else if (streamedIcons != null) {
-                                if (streamedIcons.canAccept(png.size)) {
-                                    streamedIcons.addIcon(candidate.packageName, png)
-                                    bytes += png.size
-                                    if (candidate.packageName in previewWanted) decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[candidate.packageName] = it }
-                                } else {
-                                    omittedForBudget++
-                                }
                             } else {
-                                val pkg = candidate.packageName
-                                val isNew = pkg !in keptEntries && !replacements!!.containsKey(pkg)
-                                val projectedEntries = baseInnerEntries + addedNew + (if (isNew) 1 else 0) + reserveEntries
-                                if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && projectedEntries <= ThemeArchive.MAX_ICON_COUNT) {
-                                    replacements!![pkg] = png
-                                    if (isNew) addedNew++
-                                    bytes += png.size
-                                    if (pkg in previewWanted) decodeThemePngBytes(png, ThemePreviewRenderer.SOURCE_ICON_SIZE)?.let { previewIcons[pkg] = it }
-                                } else {
-                                    omittedForBudget++
-                                }
+                                acceptEncodedIcon(candidate.packageName, png)
                             }
                         }
                     }
@@ -1747,7 +1777,7 @@ class MainActivity : AppCompatActivity() {
                     if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.launchSavePicker()
                 }
             } catch (failure: Throwable) { output.delete(); throw failure }
-            finally { streamedIcons?.close(); previewIcons.values.forEach { it.recycle() } }
+            finally { pngCache.clear(); streamedIcons?.close(); previewIcons.values.forEach { it.recycle() } }
         }
     }
 
@@ -2249,9 +2279,22 @@ class MainActivity : AppCompatActivity() {
         val resources = packageManager.getResourcesForApplication(info)
         val value = TypedValue().also { resources.getValue(id, it, true) }
         if (value.string?.endsWith(".xml") == true) drawIcon(Drawable.createFromXml(resources, resources.getXml(id)), size)
-        else resources.openRawResource(id, value).use(BitmapFactory::decodeStream)?.let { decoded ->
-            if (decoded.width == size && decoded.height == size) decoded
-            else Bitmap.createScaledBitmap(decoded, size, size, true).also { decoded.recycle() }
+        else {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true; inScaled = false }
+            resources.openRawResource(id, value).use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            val largest = maxOf(bounds.outWidth, bounds.outHeight)
+            var sample = 1
+            while (sample <= Int.MAX_VALUE / 2 && largest / (sample * 2) >= size) sample *= 2
+            val options = BitmapFactory.Options().apply {
+                inScaled = false
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            }
+            resources.openRawResource(id, value).use { BitmapFactory.decodeStream(it, null, options) }?.let { decoded ->
+                if (decoded.width == size && decoded.height == size) decoded
+                else Bitmap.createScaledBitmap(decoded, size, size, true).also { decoded.recycle() }
+            }
         }
     }.getOrNull()
 
@@ -5216,9 +5259,10 @@ class MainActivity : AppCompatActivity() {
             )
         }
 
-        private fun encodePngBitmap(appCtx: android.content.Context, bitmap: Bitmap): ByteArray = ByteArrayOutputStream().use { buffer ->
+        private fun encodePngBitmap(appCtx: android.content.Context, bitmap: Bitmap, buffer: ByteArrayOutputStream = ByteArrayOutputStream(16 * 1024)): ByteArray {
+            buffer.reset()
             checkCondition(appCtx, bitmap.compress(Bitmap.CompressFormat.PNG, 100, buffer), R.string.error_icon_encode)
-            buffer.toByteArray()
+            return buffer.toByteArray()
         }
 
         private fun buildFallbackStyleAsset(
@@ -5371,6 +5415,7 @@ class MainActivity : AppCompatActivity() {
         private const val HONOR_THEMES_PACKAGE = "com.hihonor.android.thememanager"
         private val THEME_PACKAGES = listOf(HONOR_THEMES_PACKAGE, "com.huawei.android.thememanager")
         private const val ICON_SIZE = 192
+        private const val EXPORT_PNG_CACHE_MAX_BYTES = 4L * 1024 * 1024
         private const val RUNNING_TASK = "runningTask"
         private const val PENDING_FINGERPRINT = "pendingFingerprint"
         private const val SAVED_FINGERPRINT = "savedFingerprint"

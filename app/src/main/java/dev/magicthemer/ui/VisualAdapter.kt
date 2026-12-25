@@ -136,13 +136,22 @@ class VisualAdapter(
         holder.title.text = item.title
         holder.subtitle.text = item.subtitle
         holder.subtitle.visibility = if (item.subtitle.isBlank()) View.GONE else View.VISIBLE
+        val showStatus = item.status.isNotBlank() && !grid
         holder.status.text = item.status
-        holder.status.visibility = if (item.status.isBlank() || grid) View.GONE else View.VISIBLE
-        holder.status.background = android.graphics.drawable.GradientDrawable().apply {
-            cornerRadius = dp(8).toFloat()
-            setColor(color(if (item.needsIcon) com.google.android.material.R.attr.colorErrorContainer else com.google.android.material.R.attr.colorSecondaryContainer))
+        holder.status.visibility = if (showStatus) View.VISIBLE else View.GONE
+        if (showStatus) {
+            val bgColor = color(if (item.needsIcon) com.google.android.material.R.attr.colorErrorContainer else com.google.android.material.R.attr.colorSecondaryContainer)
+            val existingBg = holder.status.background as? android.graphics.drawable.GradientDrawable
+            if (existingBg != null) {
+                existingBg.setColor(bgColor)
+            } else {
+                holder.status.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(8).toFloat()
+                    setColor(bgColor)
+                }
+            }
+            holder.status.setTextColor(color(if (item.needsIcon) com.google.android.material.R.attr.colorOnErrorContainer else com.google.android.material.R.attr.colorOnSecondaryContainer))
         }
-        holder.status.setTextColor(color(if (item.needsIcon) com.google.android.material.R.attr.colorOnErrorContainer else com.google.android.material.R.attr.colorOnSecondaryContainer))
         holder.card.contentDescription = buildString {
             append(item.title)
             if (item.status.isNotBlank()) append(", ").append(item.status)

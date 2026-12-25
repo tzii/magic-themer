@@ -85,10 +85,14 @@ class IconPackRepository(context: Context) {
             if (drawables.isEmpty()) throw NoticeException(Notice(Notice.Kind.PACK_NO_METADATA, listOf(pack.label, warnings.joinToString(" ") { it.english })))
             warnings += Notice(Notice.Kind.PACK_NO_APPFILTER)
         }
-        // Check names once while loading metadata. This does not decode bitmaps
-        // or inflate vectors, so missing mappings can be marked before scrolling
-        // their thumbnails into view or attempting an export.
-        val unavailable = drawables.filterTo(linkedSetOf()) { drawableId(resources, pack.packageName, it) == 0 }
+        // Check names once while loading metadata and retain resolved IDs so
+        // scrolling and export skip repeated Resources.getIdentifier() lookups.
+        val drawableIds = HashMap<String, Int>(drawables.size)
+        val unavailable = linkedSetOf<String>()
+        for (name in drawables) {
+            val id = drawableId(resources, pack.packageName, name)
+            if (id == 0) unavailable += name else drawableIds[name] = id
+        }
         if (unavailable.isNotEmpty()) {
             warnings += Notice(Notice.Kind.PACK_MISSING_RESOURCES, listOf(unavailable.size))
         }
@@ -102,7 +106,7 @@ class IconPackRepository(context: Context) {
         val calendarMappings = appfilter?.calendarMappings.orEmpty().filter { cal ->
             listOf(1, 8, 15, 22).count { day -> drawableId(resources, pack.packageName, cal.prefix + day) != 0 } >= 4
         }
-        return PackData(pack, mappings, warnings.distinct(), drawables.toList(), unavailable, fallbackStyle, calendarMappings)
+        return PackData(pack, mappings, warnings.distinct(), drawables.toList(), unavailable, fallbackStyle, calendarMappings, drawableIds)
     }
 
     /** Draw one icon on demand, flattening bitmap, vector and adaptive resources. */
@@ -111,19 +115,22 @@ class IconPackRepository(context: Context) {
     /** Render a gallery alternative, including artwork without an app mapping. */
     fun renderDrawable(data: PackData, drawableName: String, size: Int): Bitmap? {
         if (!data.isDrawableAvailable(drawableName)) return null
-        return renderPackResource(data.pack.packageName, drawableName, size)
+        return renderPackResource(data.pack.packageName, drawableName, size, data.drawableIds[drawableName])
     }
 
     /**
      * Render any drawable resource from an installed pack by name, including
      * fallback masks/backgrounds and dynamic calendar days not listed in drawable.xml.
      */
-    fun renderPackResource(packPackage: String, drawableName: String, size: Int): Bitmap? {
+    fun renderPackResource(packPackage: String, drawableName: String, size: Int, knownDrawableId: Int? = null): Bitmap? {
         require(size in 32..1024) { "Icon size must be between 32 and 1024 pixels." }
         if (!AppFilterParser.validPackageName(packPackage) || !AppFilterParser.validDrawableName(drawableName)) return null
         return try {
             val resources = resources(packPackage)
-            val id = drawableId(resources, packPackage, drawableName)
+            // Verify cached resource IDs against the current Resources table in case the pack APK updated.
+            val id = knownDrawableId?.takeIf {
+                it != 0 && runCatching { resources.getResourceEntryName(it) == drawableName }.getOrDefault(false)
+            } ?: drawableId(resources, packPackage, drawableName)
             if (id == 0) return null
             val value = TypedValue()
             resources.getValue(id, value, true)
@@ -173,11 +180,23 @@ class IconPackRepository(context: Context) {
         val h = bitmap.height
         if (w <= 0 || h <= 0) return true
         val row = IntArray(w)
-        for (y in 0 until h) {
+        fun rowHasOpaque(y: Int): Boolean {
             bitmap.getPixels(row, 0, w, 0, y, w, 1)
             for (x in 0 until w) {
-                if ((row[x] ushr 24) != 0) return false
+                if ((row[x] ushr 24) != 0) return true
             }
+            return false
+        }
+        // Probe center and quarter rows first so non-blank icons exit on the first row.
+        val mid = h / 2
+        if (rowHasOpaque(mid)) return false
+        val q1 = h / 4
+        if (q1 != mid && rowHasOpaque(q1)) return false
+        val q3 = (h * 3) / 4
+        if (q3 != mid && q3 != q1 && rowHasOpaque(q3)) return false
+        for (y in 0 until h) {
+            if (y == mid || y == q1 || y == q3) continue
+            if (rowHasOpaque(y)) return false
         }
         return true
     }

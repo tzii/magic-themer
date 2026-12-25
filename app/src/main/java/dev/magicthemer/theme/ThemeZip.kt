@@ -1,5 +1,6 @@
 package dev.magicthemer.theme
 
+import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -29,16 +30,49 @@ internal object ThemeZip {
     private const val DESCRIPTOR = 0x08074b50L
     private const val DOS_EPOCH = 33L shl 16
     private const val IN_MEMORY_STAGE_LIMIT = 512 * 1024
+    private const val STREAM_BUFFER_BYTES = 64 * 1024
     private data class Entry(val name: String, val central: ByteArray, val local: ByteArray, val offset: Long, var end: Long = 0)
     private data class Archive(val entries: List<Entry>, val comment: ByteArray)
-    private data class Payload(val file: File?, val bytes: ByteArray?, val size: Long, val crc: Long) {
-        val compressedSize: Long get() = bytes?.size?.toLong() ?: file!!.length()
+    private data class Payload(val file: File?, val bytes: ByteArray?, val bytesLength: Int, val size: Long, val crc: Long) {
+        val compressedSize: Long get() = if (bytes != null) bytesLength.toLong() else file!!.length()
+    }
+
+    private class DirectByteArrayOutputStream(initialCapacity: Int) : ByteArrayOutputStream(initialCapacity) {
+        val rawBuffer: ByteArray get() = buf
+    }
+
+    /** Reuses native Deflater state, CRC32, and scratch buffers across ZIP entries. */
+    private class DeflateWorkspace : AutoCloseable {
+        private var deflater: Deflater? = null
+        private var deflaterLevel: Int = Int.MIN_VALUE
+        val crc = CRC32()
+        val ioBuffer = ByteArray(32 * 1024)
+        val stageBuffer = DirectByteArrayOutputStream(32 * 1024)
+
+        fun deflaterFor(level: Int): Deflater {
+            val existing = deflater
+            if (existing != null && deflaterLevel == level) {
+                existing.reset()
+                return existing
+            }
+            existing?.end()
+            return Deflater(level, true).also {
+                deflater = it
+                deflaterLevel = level
+            }
+        }
+
+        override fun close() {
+            deflater?.end()
+            deflater = null
+        }
     }
 
     /** Streams ZIP entries sequentially to disk without holding all payloads in memory. */
     class Writer(output: OutputStream, private val tempDirectory: File? = null, modifiedMillis: Long? = null) : AutoCloseable {
         private val dosTime = modifiedMillis?.let(::dosDateTime) ?: DOS_EPOCH
-        private val sink = BoundedOutput(output)
+        private val sink = BoundedOutput(BufferedOutputStream(output, STREAM_BUFFER_BYTES))
+        private val workspace = DeflateWorkspace()
         private val central = ArrayList<ByteArray>()
         private val staged = ArrayList<File>()
         private var finished = false
@@ -47,7 +81,7 @@ internal object ThemeZip {
             require(!finished) { "ZIP writer is already finished." }
             require(central.size < MAX_ENTRIES) { "Too many ZIP members." }
             val offset = sink.count
-            central += changed(freshEntry(name, dosTime), content, tempDirectory, sink, staged).also { put32(it, 42, offset) }
+            central += changed(freshEntry(name, dosTime), content, tempDirectory, sink, staged, workspace).also { put32(it, 42, offset) }
         }
 
         fun finishArchive() {
@@ -57,7 +91,10 @@ internal object ThemeZip {
         }
 
         override fun close() {
-            try { if (!finished) finishArchive() } finally { staged.forEach { it.delete() } }
+            try { if (!finished) finishArchive() } finally {
+                workspace.close()
+                staged.forEach { it.delete() }
+            }
         }
     }
 
@@ -65,13 +102,16 @@ internal object ThemeZip {
         normalizeDescriptors: Boolean = false) {
         require(replacements.keys.intersect(removed).isEmpty()) { "ZIP member cannot be replaced and removed." }
         val staged = ArrayList<File>()
+        val workspace = DeflateWorkspace()
         try {
             RandomAccessFile(source, "r").use { input ->
                 val archive = readArchive(input)
-                val sink = BoundedOutput(output)
+                val sink = BoundedOutput(BufferedOutputStream(output, STREAM_BUFFER_BYTES))
                 if (replacements.isEmpty() && removed.isEmpty() &&
                     (!normalizeDescriptors || archive.entries.none { u16(it.central, 8) and 8 != 0 })) {
-                    copy(input, 0, input.length(), sink); return
+                    copy(input, 0, input.length(), sink, workspace.ioBuffer)
+                    sink.flush()
+                    return
                 }
                 val names = archive.entries.mapTo(hashSetOf()) { it.name }
                 val appended = replacements.keys.filter { it !in names }
@@ -82,23 +122,26 @@ internal object ThemeZip {
                     val offset = sink.count
                     val replacement = replacements[entry.name]
                     val central = if (replacement == null) {
-                        if (normalizeDescriptors && u16(entry.central, 8) and 8 != 0) normalize(entry, input, sink)
-                        else { copy(input, entry.offset, entry.end - entry.offset, sink); entry.central.copyOf() }
-                    } else changed(entry, replacement, source.absoluteFile.parentFile, sink, staged)
+                        if (normalizeDescriptors && u16(entry.central, 8) and 8 != 0) normalize(entry, input, sink, workspace.ioBuffer)
+                        else { copy(input, entry.offset, entry.end - entry.offset, sink, workspace.ioBuffer); entry.central.copyOf() }
+                    } else changed(entry, replacement, source.absoluteFile.parentFile, sink, staged, workspace)
                     put32(central, 42, offset)
                     centralRecords[entry.name] = central
                 }
                 for (name in appended) {
                     val offset = sink.count
                     val entry = freshEntry(name)
-                    val central = changed(entry, replacements.getValue(name), source.absoluteFile.parentFile, sink, staged)
+                    val central = changed(entry, replacements.getValue(name), source.absoluteFile.parentFile, sink, staged, workspace)
                     put32(central, 42, offset)
                     centralRecords[name] = central
                 }
                 finish(sink, archive.entries.filter { it.name !in removed }.map { centralRecords.getValue(it.name) } +
                     appended.map { centralRecords.getValue(it) }, archive.comment)
             }
-        } finally { staged.forEach { it.delete() } }
+        } finally {
+            workspace.close()
+            staged.forEach { it.delete() }
+        }
     }
 
     /** [modifiedMillis] null keeps the reproducible 1980 DOS epoch timestamp. */
@@ -106,14 +149,18 @@ internal object ThemeZip {
         require(entries.size <= MAX_ENTRIES) { "Too many ZIP members." }
         val dosTime = modifiedMillis?.let(::dosDateTime) ?: DOS_EPOCH
         val staged = ArrayList<File>()
+        val workspace = DeflateWorkspace()
         try {
-            val sink = BoundedOutput(output)
+            val sink = BoundedOutput(BufferedOutputStream(output, STREAM_BUFFER_BYTES))
             val central = entries.map { (name, content) ->
                 val offset = sink.count
-                changed(freshEntry(name, dosTime), content, tempDirectory, sink, staged).also { put32(it, 42, offset) }
+                changed(freshEntry(name, dosTime), content, tempDirectory, sink, staged, workspace).also { put32(it, 42, offset) }
             }
             finish(sink, central, byteArrayOf())
-        } finally { staged.forEach { it.delete() } }
+        } finally {
+            workspace.close()
+            staged.forEach { it.delete() }
+        }
     }
 
     private fun readArchive(input: RandomAccessFile): Archive {
@@ -216,19 +263,26 @@ internal object ThemeZip {
         return (date.toLong() shl 16) or ((time.hour shl 11) or (time.minute shl 5) or (time.second / 2)).toLong()
     }
 
-    private fun changed(entry: Entry, content: Content, directory: File?, output: OutputStream, staged: MutableList<File>): ByteArray {
+    private fun changed(entry: Entry, content: Content, directory: File?, output: OutputStream, staged: MutableList<File>, workspace: DeflateWorkspace): ByteArray {
         val method = u16(entry.central, 10)
         val flags = u16(entry.central, 8) and 8.inv()
         val level = when (flags and 6) { 2 -> Deflater.BEST_COMPRESSION; 4 -> 3; 6 -> Deflater.BEST_SPEED; else -> Deflater.DEFAULT_COMPRESSION }
-        val payload = stage(content, method, level, directory, staged)
+        val payload = stage(content, method, level, directory, staged, workspace)
         try {
             require(!entry.name.endsWith('/') || payload.size == 0L) { "ZIP directory must be empty." }
             val local = entry.local.copyOf()
             val packedSize = payload.compressedSize
             put16(local, 6, flags); put32(local, 14, payload.crc); put32(local, 18, packedSize); put32(local, 22, payload.size)
             output.write(local)
-            if (payload.bytes != null) output.write(payload.bytes)
-            else payload.file!!.inputStream().use { it.copyTo(output, 32 * 1024) }
+            if (payload.bytes != null) output.write(payload.bytes, 0, payload.bytesLength)
+            else payload.file!!.inputStream().use { input ->
+                val buf = workspace.ioBuffer
+                while (true) {
+                    val count = input.read(buf)
+                    if (count < 0) break
+                    output.write(buf, 0, count)
+                }
+            }
             return entry.central.copyOf().also {
                 put16(it, 8, flags); put32(it, 16, payload.crc); put32(it, 20, packedSize); put32(it, 24, payload.size)
             }
@@ -236,24 +290,44 @@ internal object ThemeZip {
     }
 
     /** Explicit repair changes framing only; the original deflate bytes survive. */
-    private fun normalize(entry: Entry, input: RandomAccessFile, output: OutputStream): ByteArray {
+    private fun normalize(entry: Entry, input: RandomAccessFile, output: OutputStream, buffer: ByteArray): ByteArray {
         val flags = u16(entry.central, 8) and 8.inv()
         val local = entry.local.copyOf()
         put16(local, 6, flags)
         put32(local, 14, u32(entry.central, 16)); put32(local, 18, u32(entry.central, 20)); put32(local, 22, u32(entry.central, 24))
         output.write(local)
-        copy(input, entry.offset + entry.local.size, u32(entry.central, 20), output)
+        copy(input, entry.offset + entry.local.size, u32(entry.central, 20), output, buffer)
         return entry.central.copyOf().also { put16(it, 8, flags) }
     }
 
-    private fun stage(content: Content, method: Int, level: Int, directory: File?, staged: MutableList<File>): Payload {
+    private fun stage(content: Content, method: Int, level: Int, directory: File?, staged: MutableList<File>, workspace: DeflateWorkspace): Payload {
         val expected = when (content) { is Bytes -> content.bytes.size.toLong(); is FileContent -> content.file.length().also { require(content.file.isFile) { "ZIP input file is unavailable." } } }
         require(expected in 0..MAX_MEMBER) { "ZIP member exceeds ${MAX_MEMBER / (1024 * 1024)} MiB." }
-        val crc = CRC32(); var size = 0L
+        val crc = workspace.crc
+        crc.reset()
+        if (content is Bytes && content.bytes.size <= IN_MEMORY_STAGE_LIMIT) {
+            val raw = content.bytes
+            crc.update(raw, 0, raw.size)
+            if (method == 0) {
+                return Payload(null, raw, raw.size, raw.size.toLong(), crc.value)
+            }
+            val deflater = workspace.deflaterFor(level)
+            val buffer = workspace.stageBuffer
+            buffer.reset()
+            deflater.setInput(raw, 0, raw.size)
+            deflater.finish()
+            val io = workspace.ioBuffer
+            while (!deflater.finished()) {
+                val count = deflater.deflate(io, 0, io.size)
+                if (count > 0) buffer.write(io, 0, count)
+            }
+            return Payload(null, buffer.rawBuffer, buffer.size(), raw.size.toLong(), crc.value)
+        }
+        var size = 0L
         fun copyTo(sink: OutputStream) {
             val input = when (content) { is Bytes -> ByteArrayInputStream(content.bytes); is FileContent -> content.file.inputStream() }
             input.use {
-                val buffer = ByteArray(32 * 1024)
+                val buffer = workspace.ioBuffer
                 while (true) {
                     val count = it.read(buffer); if (count < 0) break
                     size += count; require(size <= MAX_MEMBER) { "ZIP input grew beyond ${MAX_MEMBER / (1024 * 1024)} MiB." }
@@ -261,22 +335,13 @@ internal object ThemeZip {
                 }
             }
         }
-        if (content is Bytes && content.bytes.size <= IN_MEMORY_STAGE_LIMIT) {
-            val buffer = ByteArrayOutputStream(maxOf(content.bytes.size, 64))
-            val deflater = Deflater(level, true)
-            try {
-                if (method == 0) copyTo(buffer) else DeflaterOutputStream(buffer, deflater, 32 * 1024).use { copyTo(it) }
-            } finally { deflater.end() }
-            require(size == expected) { "ZIP input changed while reading." }
-            return Payload(null, buffer.toByteArray(), size, crc.value)
-        }
         val file = File.createTempFile("theme-zip-payload-", ".tmp", directory).also(staged::add)
-        val deflater = Deflater(level, true)
-        try { file.outputStream().use { sink ->
-            if (method == 0) copyTo(sink) else DeflaterOutputStream(sink, deflater, 32 * 1024).use { copyTo(it) }
-        } } finally { deflater.end() }
+        val deflater = if (method == 0) null else workspace.deflaterFor(level)
+        BufferedOutputStream(file.outputStream(), STREAM_BUFFER_BYTES).use { sink ->
+            if (deflater == null) copyTo(sink) else DeflaterOutputStream(sink, deflater, 32 * 1024).use { copyTo(it) }
+        }
         require(size == expected) { "ZIP input changed while reading." }
-        return Payload(file, null, size, crc.value)
+        return Payload(file, null, 0, size, crc.value)
     }
 
     private fun finish(output: BoundedOutput, records: List<ByteArray>, comment: ByteArray) {
@@ -286,6 +351,7 @@ internal object ThemeZip {
         put32(end, 0, END); put16(end, 8, records.size); put16(end, 10, records.size)
         put32(end, 12, output.count - offset); put32(end, 16, offset); put16(end, 20, comment.size)
         output.write(end); output.write(comment)
+        output.flush()
     }
 
     private fun checkExtra(bytes: ByteArray, start: Int, length: Int) {
@@ -309,9 +375,8 @@ internal object ThemeZip {
         require(offset >= 0 && count >= 0 && offset + count <= input.length()) { "ZIP read is out of bounds." }
         input.seek(offset); input.readFully(it)
     }
-    private fun copy(input: RandomAccessFile, offset: Long, size: Long, output: OutputStream) {
+    private fun copy(input: RandomAccessFile, offset: Long, size: Long, output: OutputStream, buffer: ByteArray) {
         input.seek(offset); var remaining = size
-        val buffer = ByteArray(32 * 1024)
         while (remaining > 0) { val count = minOf(remaining, buffer.size.toLong()).toInt(); input.readFully(buffer, 0, count); output.write(buffer, 0, count); remaining -= count }
     }
     private fun u16(bytes: ByteArray, at: Int): Int = (bytes[at].toInt() and 255) or ((bytes[at + 1].toInt() and 255) shl 8)
@@ -322,5 +387,6 @@ internal object ThemeZip {
         var count = 0L; private set
         override fun write(value: Int) { require(count < MAX_OUTPUT) { "ZIP output exceeds 512 MiB." }; output.write(value); count++ }
         override fun write(bytes: ByteArray, offset: Int, length: Int) { require(length >= 0 && length.toLong() <= MAX_OUTPUT - count) { "ZIP output exceeds 512 MiB." }; output.write(bytes, offset, length); count += length }
+        override fun flush() { output.flush() }
     }
 }

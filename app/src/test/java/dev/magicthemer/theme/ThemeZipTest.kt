@@ -145,6 +145,43 @@ class ThemeZipTest {
         assertTrue(folder.root.listFiles().orEmpty().none { it.name.startsWith("theme-zip-payload-") })
     }
 
+    @Test fun streamingWriterMatchesCreateByteForByteAcrossMixedEntries() {
+        val largeBytes = ByteArray(600 * 1024) { ((it * 31) xor (it ushr 7)).toByte() }
+        val entries = linkedMapOf(
+            "dir/" to ThemeZip.Bytes(byteArrayOf()),
+            "empty.txt" to ThemeZip.Bytes(byteArrayOf()),
+            "a.bin" to ThemeZip.Bytes(ByteArray(2048) { (it * 31).toByte() }),
+            "large.bin" to ThemeZip.Bytes(largeBytes),
+            "b.bin" to ThemeZip.Bytes("Repeated entry after deflater reset".repeat(64).toByteArray()),
+            "c.bin" to ThemeZip.Bytes(byteArrayOf(1, 2, 3, 4)),
+        )
+        val created = ByteArrayOutputStream().also { ThemeZip.create(it, entries, folder.root) }.toByteArray()
+        val streamed = ByteArrayOutputStream().also { out ->
+            ThemeZip.Writer(out, folder.root).use { writer ->
+                entries.forEach { (name, content) -> writer.put(name, content) }
+            }
+        }.toByteArray()
+        assertArrayEquals(created, streamed)
+        assertContents(streamed, entries.mapValues { (_, content) -> content.bytes })
+        assertTrue(folder.root.listFiles().orEmpty().none { it.name.startsWith("theme-zip-payload-") })
+    }
+
+    @Test fun rewriteHandlesMixedCompressionLevelsAndLargeReplacementsCleanly() {
+        val sourceBytes = descriptorArchive()
+        val large = ByteArray(600 * 1024) { (it and 0xff).toByte() }
+        // First entry replaces an existing descriptor entry (DEFAULT_COMPRESSION), second appends a fresh entry (BEST_SPEED).
+        val result = rewritten(
+            file(sourceBytes),
+            linkedMapOf("description.xml" to ThemeZip.Bytes(large), "fast.txt" to ThemeZip.Bytes("Best speed entry".toByteArray())),
+        )
+        assertContents(result, mapOf(
+            "description.xml" to large,
+            "icons" to content.getValue("icons"),
+            "fast.txt" to "Best speed entry".toByteArray(),
+        ))
+        assertTrue(folder.root.listFiles().orEmpty().none { it.name.startsWith("theme-zip-payload-") })
+    }
+
     private fun descriptorArchive(): ByteArray {
         val bytes = ByteArrayOutputStream().also { output -> ZipOutputStream(output).use { zip ->
             zip.setComment("Original archive comment ♠")
