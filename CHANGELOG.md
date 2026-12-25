@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Refreshed launcher icon: the same mascot with flat, bolder shading and a larger four-colour app tile, so it stays readable at small sizes. The themed (monochrome) icon, store icon, README icon and website mascot match.
+
 ## 0.9.0
 
 - **Custom image icons for any app**: pick any image directly from an app's icon picker (**Pick image**), adjust it in a live editor (shape, fit/fill, scale, solid background removal, and empty padding trim), and share images back into Magic Themer via the translucent `ShareIconActivity`.
