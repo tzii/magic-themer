@@ -13,12 +13,12 @@ The debug APK is for testing. The release task produces an unsigned APK until a 
    ```
 
 2. Copy `keystore.properties.example` to `keystore.properties` and fill in its four values. Use forward slashes for an absolute Windows keystore path. Both the properties file and keystore files are ignored by Git. Back up the key and passwords privately: every future update needs the same key.
-3. Build and check:
+3. Build and check (bypassing build and configuration caches so signing credentials stay out of `.gradle/configuration-cache` and release artifacts are built cleanly):
 
    ```powershell
    $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
    $env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-   .\gradlew.bat :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
+   .\gradlew.bat --no-build-cache --no-configuration-cache :app:assembleRelease :app:testDebugUnitTest :app:lintRelease
    & "$env:ANDROID_HOME\build-tools\36.0.0\apksigner.bat" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
    ```
 
