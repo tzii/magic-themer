@@ -61,30 +61,30 @@ class VisualAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val card = MaterialCardView(context).apply {
-            radius = dp(if (grid) 18 else 14).toFloat()
+            radius = dp(if (grid) 16 else 12).toFloat()
             cardElevation = 0f
             strokeWidth = 0
             isClickable = true
             isFocusable = true
-            minimumHeight = dp(if (grid) 128 else 64)
+            minimumHeight = dp(if (grid) 112 else 56)
             setCardBackgroundColor(color(if (grid) com.google.android.material.R.attr.colorSurfaceContainerLow else com.google.android.material.R.attr.colorSurface))
             layoutParams = RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                setMargins(dp(if (grid) 5 else 0), dp(4), dp(if (grid) 5 else 0), dp(4))
+                setMargins(dp(if (grid) 4 else 0), dp(if (grid) 4 else 2), dp(if (grid) 4 else 0), dp(if (grid) 4 else 2))
             }
         }
-        val image = icon(if (grid) 56 else 48)
-        val title = text(if (grid) 15f else 16f, com.google.android.material.R.attr.colorOnSurface).apply {
+        val image = icon(if (grid) 52 else 44)
+        val title = text(if (grid) 14f else 15f, com.google.android.material.R.attr.colorOnSurface).apply {
             maxLines = if (grid) 2 else 1
             ellipsize = TextUtils.TruncateAt.END
         }
         val subtitle = text(12f, com.google.android.material.R.attr.colorOnSurfaceVariant).apply {
-            maxLines = if (grid) 3 else 1
+            maxLines = if (grid) 2 else 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        val status = text(12f, com.google.android.material.R.attr.colorOnSecondaryContainer).apply {
+        val status = text(11f, com.google.android.material.R.attr.colorOnSecondaryContainer).apply {
             maxLines = 2
             setTypeface(typeface, android.graphics.Typeface.BOLD)
-            setPadding(dp(8), dp(3), dp(8), dp(3))
+            setPadding(dp(7), dp(2), dp(7), dp(2))
         }
         val comparison: ImageView?
         if (grid) {
@@ -92,31 +92,31 @@ class VisualAdapter(
             val body = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
-                setPadding(dp(12), dp(16), dp(12), dp(14))
+                setPadding(dp(10), dp(12), dp(10), dp(10))
             }
-            body.addView(image, LinearLayout.LayoutParams(dp(56), dp(56)))
+            body.addView(image, LinearLayout.LayoutParams(dp(52), dp(52)))
             title.gravity = Gravity.CENTER
             subtitle.gravity = Gravity.CENTER
-            body.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(12) })
-            body.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(3) })
+            body.addView(title, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            body.addView(subtitle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
             card.addView(body)
         } else {
-            comparison = icon(48)
+            comparison = icon(44)
             val body = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                setPadding(dp(12), dp(6), dp(12), dp(6))
             }
-            body.addView(image, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(14) })
+            body.addView(image, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginEnd = dp(12) })
             val labels = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             labels.addView(title)
-            // Badge and package share a line so more rows fit on screen.
+            // Exception badge and package share a line so more rows fit on screen.
             val details = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            details.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(8) })
+            details.addView(status, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
             details.addView(subtitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            labels.addView(details, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(4) })
+            labels.addView(details, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(2) })
             body.addView(labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            body.addView(comparison, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(12) })
+            body.addView(comparison, LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(10) })
             card.addView(body)
         }
         val holder = Holder(card, image, title, subtitle, comparison, status)
