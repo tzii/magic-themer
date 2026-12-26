@@ -1,0 +1,4 @@
+- Lighter saving of large themes, with far less memory allocated and identical output.
+- Faster thumbnails when browsing opened themes, and lighter icon previews.
+- Cleaner app screens with fewer badges and shorter descriptions.
+- Refreshed launcher icon.
