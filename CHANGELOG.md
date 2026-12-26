@@ -1,8 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
 
+- **Lighter saving of large themes**: exports now stream with reused buffers. In a 20,000-icon benchmark, total allocations fell from 1,594 MiB to 25 MiB, and the exported `.hnt` file is byte-for-byte the same as before.
+- **Faster browsing of opened themes**: Magic Themer keeps the theme's icon archive open instead of reopening it for every thumbnail. Reading 200 icons from a 20,000-icon theme took 30 ms instead of 348 ms in the same benchmark.
+- **Lighter icon previews**: original app icons are decoded at preview size instead of full resolution, and pack icon lookups and blank-icon checks do less work.
+- **Cleaner app screens**: the Apps list shows status badges only for exceptions and your own changes, **Style unmatched apps** and **Live calendar icon** appear only when the pack supports them, and descriptions are shorter in English and Italian.
 - Refreshed launcher icon: the same mascot with flat, bolder shading, a larger four-colour app tile and a deeper background, so it stays readable at small sizes. The themed (monochrome) icon, store icon, README icon and website mascot match.
+- **Redesigned website**: the project page now opens with a real before/after icon comparison from a Magic V5.
+- **Build tooling**: Gradle 9.9.3, with build and configuration caching for faster development and CI builds. Release builds bypass both caches (see `docs/RELEASING.md`).
 
 ## 0.9.0
 
