@@ -1,103 +1,85 @@
 # F-Droid & Obtainium Distribution Guide (Reproducible Build)
 
-Magic Themer is prepared for **[F-Droid](https://f-droid.org/)** (official repository, reproducible build) and **[Obtainium](https://github.com/ImranR98/Obtainium)** (one-tap GitHub Releases install and auto-updates), with Fastlane metadata in `fastlane/metadata/android/`.
+Magic Themer targets the official **[F-Droid](https://f-droid.org/)** repository with a reproducible build, so F-Droid ships the APK signed with the project's own key. **[Obtainium](https://github.com/ImranR98/Obtainium)** installs the same APK from GitHub Releases, and users can switch between the two.
 
-> Why F-Droid + Obtainium instead of IzzyOnDroid? IzzyOnDroid enforces a blanket ban on AI-assisted code; F-Droid evaluates submissions on FOSS licensing, reproducible builds, absence of proprietary dependencies, and human maintainer accountability.
+- **Recipe:** [`docs/drafts/com.tzii.magicthemer.yml`](drafts/com.tzii.magicthemer.yml) (for `v0.9.1`, code `13`)
+- **Submission steps and merge request text:** [`docs/drafts/fdroid-request.md`](drafts/fdroid-request.md)
 
-## App & Repository Metadata
+> Why not IzzyOnDroid? It does not accept AI-assisted code. F-Droid's inclusion policy had no rule on AI-assisted development when checked on 2026-12-26, so the merge request simply discloses it.
 
-- **Application ID:** `com.tzii.magicthemer`
-- **Source repository:** `https://github.com/tzii/magic-themer`
-- **License:** `GPL-3.0-only`
-- **Fastlane metadata:** `fastlane/metadata/android/en-US/` and `fastlane/metadata/android/it-IT/`
-- **Categories:** `Theming`
-- **Anti-features:** None (zero `INTERNET` permission, zero tracking, zero proprietary blobs, zero ads)
-- **Signing certificate SHA-256:** `8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc29216b9e460`
+## Reproducible build settings (`app/build.gradle.kts`)
 
-## Reproducible Build Settings (`app/build.gradle.kts`)
+- `dependenciesInfo { includeInApk = false; includeInBundle = false }` strips Google's encrypted dependency block from the signing block.
+- `buildTypes.release { vcsInfo { include = false } }` strips `META-INF/version-control-info.textproto`.
+- No timestamps, random UUIDs or host paths are embedded in `BuildConfig` or resources.
 
-- `dependenciesInfo { includeInApk = false; includeInBundle = false }` — strips Google's encrypted dependency signing block.
-- `buildTypes.release { vcsInfo { include = false } }` — strips `META-INF/version-control-info.textproto` so builds remain deterministic across checkouts.
-- No build timestamps, random UUIDs, or host paths are embedded in `BuildConfig` or resources.
+## Reproducibility results
 
-## Local Reproducibility Verification
+### Windows JDK 25 and Linux JDK 21 match (v0.9.0, checked 2026-12-26)
 
-To prove release determinism with Gradle build and configuration caching enabled in `gradle.properties`, bypass both caches and force task re-execution on each build (this also keeps signing credentials out of `.gradle/configuration-cache`):
+The published `Magic-Themer-0.9.0.apk` was built on Windows with Android Studio's JBR (JDK 25). A build of the same commit (`6fcfc63`) on Linux with OpenJDK 21 is identical in every byte except the APK signature:
+
+| Part | Result |
+| --- | --- |
+| ZIP entries: DEX, `resources.arsc`, manifest, `META-INF/`, order, compression, timestamps | identical (2,065,572 bytes, 717 entries) |
+| ZIP central directory | identical (49,640 bytes) |
+| APK Signing Block | only in the published APK (4,096 bytes) |
+
+`fdroid build` (fdroidserver 2.4.6) with the `Binaries:` recipe copied the published signature onto its own build and reported `compared built binary to supplied reference binary successfully`.
+
+So releases can keep being signed on Windows, and `Binaries:` stays in the recipe.
+
+Limits: the Linux machine was arm64 and ran AGP's x86-64 `aapt2` 9.5.3 through QEMU, while F-Droid builds on x86-64 Debian with OpenJDK 21. F-Droid's CI run on the merge request is the final check.
+
+### Unsigned release hashes
+
+| Version | Commit | Unsigned size | Unsigned SHA-256 |
+| --- | --- | --- | --- |
+| 0.9.0 (12) | `6fcfc63` | 2,115,234 | `8bffda01f4238af07b14bbfdfce97ea534df08789794aad96c4ec964297d54d1` |
+| 0.9.1 (13) | `4646154` (release branch, before the tag) | 2,101,122 | `1236b73feb1586bb7c80fb6aa89f37f1ec48da533c1ee49cbf36166cede8bb9a` |
+
+The published, signed `v0.9.0` APK has SHA-256 `ff6f40952aab5dc240da0317fc7b812723cef284cab9a5cf1d93b5270e9c293c`.
+
+### Check a signed APK before publishing it
+
+Build it without caches:
 
 ```bash
 ./gradlew --no-build-cache --no-configuration-cache --rerun-tasks :app:clean :app:assembleRelease
 ```
 
-### v0.9.0 (code 12)
+Then print the hash it would have without its signature:
 
-Two consecutive clean release builds (`./gradlew :app:clean :app:assembleRelease`) with JDK 25 / Gradle 9.9.2 / AGP 9.5.3 produced byte-for-byte identical signed APKs matching the published release asset:
-
-```text
-REPRO_BUILD_1: app-release.apk (2119330 bytes) SHA256=FF6F40952AAB5DC240DA0317FC7B812723CEF284CAB9A5CF1D93B5270E9C293C
-REPRO_BUILD_2: app-release.apk (2119330 bytes) SHA256=FF6F40952AAB5DC240DA0317FC7B812723CEF284CAB9A5CF1D93B5270E9C293C
-REPRO_MATCH:   True
+```bash
+python qa/unsigned_sha256.py app/build/outputs/apk/release/app-release.apk
 ```
 
-### v0.8.1 (code 10)
+For `v0.9.1` this must print `1236b73f…`, unless something that goes into the APK changed after `4646154`. In that case, compare it with an unsigned Linux build of the new commit. On an arm64 Linux machine, the `aapt2` override must be the version that matches AGP.
 
-Two consecutive clean release builds (`./gradlew :app:clean :app:assembleRelease`) with JDK 25 / Gradle 9.9.2 / AGP 9.5.3 produced byte-for-byte identical signed APKs:
+## F-Droid build environment
 
-```text
-REPRO_BUILD_1: app-release.apk (1994410 bytes) SHA256=89382B44C3276414C1767F7B10428539007819EB092D3AC3505D3A1C8735BCB4
-REPRO_BUILD_2: app-release.apk (1994410 bytes) SHA256=89382B44C3276414C1767F7B10428539007819EB092D3AC3505D3A1C8735BCB4
-REPRO_MATCH:   True
-```
+| Need | Status |
+| --- | --- |
+| JDK | F-Droid's CI selects OpenJDK 21; the build needs 17 or newer |
+| Gradle 9.9.3 | listed in F-Droid's Gradle checksum log with the same SHA-256 as our wrapper |
+| Android SDK Platform 37 | AGP downloads it; its licence hash (`24333f8a…`) is already accepted on the buildserver |
+| `sudo:`, `srclibs:`, `prebuild:`, `scanignore:` | none needed |
 
-### Cross-OS Reproducibility Note
-
-Local builds above used Windows Android Studio JBR (JDK 25), whereas F-Droid's buildserver runs Debian Linux (typically OpenJDK 17 or 21). If GitLab CI's `fdroid build --verify` / `diffoscope` reports an OS or JDK mismatch against `Binaries:`, either build and sign the official release APK on Linux JDK 21 (WSL/Docker/CI) with the same keystore, or omit `Binaries:` and `AllowedAPKSigningKeys:` for the initial merge request so F-Droid signs with its repository key.
-
-Permissions verified via `aapt2 dump permissions`:
-```text
-package: com.tzii.magicthemer
-permission: com.tzii.magicthemer.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
-uses-permission: name='com.tzii.magicthemer.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION'
-```
-
-## Ready-to-Submit F-Droid Recipe (`metadata/com.tzii.magicthemer.yml`)
+If the merge request's build job says Platform 37 is missing, add this to the build entry; merged recipes already use it:
 
 ```yaml
-Categories:
-  - Theming
-License: GPL-3.0-only
-AuthorName: tzii
-AuthorWebSite: https://tzii.github.io/
-WebSite: https://tzii.github.io/magic-themer/
-SourceCode: https://github.com/tzii/magic-themer
-IssueTracker: https://github.com/tzii/magic-themer/issues
-Changelog: https://github.com/tzii/magic-themer/blob/HEAD/CHANGELOG.md
-
-AutoName: Magic Themer
-
-RepoType: git
-Repo: https://github.com/tzii/magic-themer.git
-Binaries: https://github.com/tzii/magic-themer/releases/download/v%v/Magic-Themer-%v.apk
-
-Builds:
-  - versionName: 0.9.0
-    versionCode: 12
-    commit: v0.9.0
-    subdir: app
-    gradle:
-      - yes
-
-AllowedAPKSigningKeys: 8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc29216b9e460
-
-AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.9.0
-CurrentVersionCode: 12
+    prebuild: sdkmanager "platforms;android-37.0"
 ```
 
-## Submission Steps (Owner Action)
+If `Binaries:` ever stops matching because of the JDK, build and sign the release on Linux with JDK 21, or install `openjdk-25-jdk-headless` through `sudo:` as other recipes do. Do not drop `Binaries:` to get accepted sooner: F-Droid would sign with its own key, and its merge request template says reproducible builds can't be enabled afterwards.
 
-See [`docs/drafts/fdroid-request.md`](drafts/fdroid-request.md) for copy-paste templates covering both a direct `fdroid/fdroiddata` merge request (recommended) and an `fdroid/rfp` issue.
+## Permissions
 
-1. Submit **`v0.9.0` (`versionCode: 12`)** (pushed on `main` with signed `Magic-Themer-0.9.0.apk` + `.sha256` matching the `Binaries:` URL pattern above). The `UpdateCheckMode` regex ignores pre-release tags such as `v0.9.0-rc.1` and `v0.6.0-debug`.
-2. Open a merge request against `https://gitlab.com/fdroid/fdroiddata` adding `metadata/com.tzii.magicthemer.yml` (disclosing AI-assisted development transparently alongside full maintainer ownership and passing `fdroid build --verify`).
-3. Users can already install and auto-update directly via **Obtainium** using the **Get it on Obtainium** badge in `README.md`.
+`aapt2 dump permissions` lists only AndroidX's private `com.tzii.magicthemer.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`. There is no `INTERNET` permission.
+
+## Later releases
+
+Once the app is accepted, F-Droid's bot picks up each `vX.Y.Z` tag by itself; `-rc` and `-debug` tags are ignored. For every release:
+
+1. Add `fastlane/metadata/android/{en-US,it-IT}/changelogs/<versionCode>.txt` (500 characters at most) before tagging.
+2. Upload the signed APK as `Magic-Themer-X.Y.Z.apk` as soon as the tag is pushed, because the recipe downloads that exact name.
