@@ -1,4 +1,3 @@
 * text=auto
 /gradlew text eol=lf
 *.bat text eol=crlf
-/artwork/launcher/magic-themer-mascot-original.svg -text
