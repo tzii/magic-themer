@@ -74,9 +74,10 @@ function makeSvg(id, cls) {
       });
     };
 
-    const glideTo = (target, ms = 360) => {
+    const glideTo = (target, ms = 320) => {
       cancelAnimationFrame(animId);
-      const start = parseFloat(compare.style.getPropertyValue('--pos')) || Number(range.value) || 50;
+      const current = parseFloat(compare.style.getPropertyValue('--pos'));
+      const start = Number.isFinite(current) ? current : Number(range.value);
       if (isReduced() || ms <= 0) {
         setPos(target);
         return;
@@ -103,128 +104,6 @@ function makeSvg(id, cls) {
   }
 }
 
-/* Interactive demo phone */
-{
-  const screen = $('#screen');
-  const apps = $$('.app', screen);
-  const buttons = $$('.packs .pack');
-  const status = $('#demo-status');
-  const fill = $('#meter-fill');
-  const fixBtn = $('#fill-gap');
-  const gaps = { mint: 'weather', candy: 'notes', night: 'music' };
-  const names = { mint: 'Mint', candy: 'Candy', night: 'Midnight' };
-  let pack = 'stock';
-  let gapFixed = false;
-  let busy = [];
-  let runId = 0;
-
-  const clearGapA11y = (app) => {
-    app.classList.remove('gap');
-    app.removeAttribute('tabindex');
-    app.removeAttribute('role');
-    app.removeAttribute('aria-label');
-  };
-
-  const markGap = (app) => {
-    const label = app.querySelector('.lbl').textContent;
-    app.classList.add('gap');
-    app.setAttribute('tabindex', '0');
-    app.setAttribute('role', 'button');
-    app.setAttribute('aria-label', `Assign a suggested icon for ${label}`);
-  };
-
-  const setStyle = (app, style, delay) => new Promise((resolve) => {
-    const t1 = setTimeout(() => {
-      if (isReduced()) {
-        app.dataset.style = style;
-        return resolve();
-      }
-      app.classList.add('flip');
-      const t2 = setTimeout(() => {
-        app.dataset.style = style;
-        app.classList.remove('flip');
-        resolve();
-      }, 120);
-      busy.push(t2);
-    }, delay);
-    busy.push(t1);
-  });
-
-  const report = () => {
-    const total = apps.length;
-    if (pack === 'stock') {
-      fill.style.width = '0%';
-      status.textContent = 'Stock icons shown. Pick a pack to preview.';
-      fixBtn.hidden = true;
-      return;
-    }
-    const themed = gapFixed ? total : total - 1;
-    fill.style.width = `${(themed / total) * 100}%`;
-    const gapName = apps.find((a) => a.dataset.app === gaps[pack]).querySelector('.lbl').textContent;
-    if (gapFixed) {
-      status.textContent = `All ${total} of ${total} apps themed with ${names[pack]}.`;
-      fixBtn.hidden = true;
-    } else {
-      status.textContent = `${themed} of ${total} apps themed. ${gapName} needs an icon — select it to fill the gap.`;
-      fixBtn.hidden = false;
-    }
-  };
-
-  const choose = async (next) => {
-    const myRun = ++runId;
-    busy.forEach(clearTimeout);
-    busy = [];
-    pack = next;
-    gapFixed = false;
-    screen.dataset.pack = next;
-    buttons.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.pack === next)));
-    fixBtn.hidden = true;
-    apps.forEach((a) => {
-      clearGapA11y(a);
-      a.classList.remove('flip');
-    });
-    status.setAttribute('aria-live', 'polite');
-    status.textContent = next === 'stock' ? 'Restoring stock icons…' : `Applying ${names[next]}…`;
-    await Promise.all(apps.map((a, i) => {
-      const uncovered = next !== 'stock' && a.dataset.app === gaps[next];
-      return setStyle(a, uncovered ? 'stock' : next, i * 35);
-    }));
-    if (myRun !== runId) return;
-    if (next !== 'stock') {
-      const gapApp = apps.find((a) => a.dataset.app === gaps[next]);
-      if (gapApp) markGap(gapApp);
-    }
-    report();
-  };
-
-  const fixGap = async () => {
-    if (pack === 'stock' || gapFixed) return;
-    const myRun = runId;
-    const app = apps.find((a) => a.dataset.app === gaps[pack]);
-    if (!app) return;
-    clearGapA11y(app);
-    gapFixed = true;
-    fixBtn.hidden = true;
-    await setStyle(app, pack, 0);
-    if (myRun === runId) report();
-  };
-
-  buttons.forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.pack === pack) return;
-    choose(b.dataset.pack);
-  }));
-  fixBtn.addEventListener('click', fixGap);
-  screen.addEventListener('click', (e) => {
-    if (e.target.closest('.app.gap')) fixGap();
-  });
-  screen.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.app.gap')) {
-      e.preventDefault();
-      fixGap();
-    }
-  });
-}
-
 /* Step 2 interactive 3-screen real-app stepper */
 {
   const stepper = $('#stepper');
@@ -248,13 +127,14 @@ function makeSvg(id, cls) {
       h.addEventListener('click', (e) => {
         e.stopPropagation();
         setStep(Number(h.dataset.on) + 1);
+        pills[idx]?.focus({ preventScroll: true });
       });
     });
     pills.forEach((p) => p.addEventListener('click', () => setStep(Number(p.dataset.go))));
   }
 }
 
-/* Screenshots: foldable light/dark toggle */
+/* Foldable light/dark toggle */
 {
   const fold = $('#fold');
   const toggle = $('#fold-toggle');
@@ -265,7 +145,7 @@ function makeSvg(id, cls) {
       open = !open;
       fold.dataset.open = String(open);
       toggle.setAttribute('aria-pressed', String(open));
-      if (label) label.textContent = open ? 'Fold & go light' : 'Unfold & go dark';
+      if (label) label.textContent = open ? 'Show cover light view' : 'Show unfolded dark view';
     });
   }
 }
@@ -284,16 +164,11 @@ function makeSvg(id, cls) {
     const items = [];
     const indexBySrc = new Map();
 
-    const captionFor = (img) => {
-      const gCap = img.closest('.g-item')?.querySelector('figcaption')?.textContent?.trim();
-      return gCap ? `${gCap} — ${img.alt}` : img.alt;
-    };
-
     for (const img of zoomImgs) {
       const key = img.getAttribute('src');
       if (!indexBySrc.has(key)) {
         indexBySrc.set(key, items.length);
-        items.push({ src: key, alt: img.alt, cap: captionFor(img) });
+        items.push({ src: key, alt: img.alt, cap: img.alt });
       }
     }
 
@@ -321,6 +196,15 @@ function makeSvg(id, cls) {
       img.addEventListener('click', () => openFor(img, img));
     });
 
+    const cmpZoom = $('#cmp-zoom');
+    if (cmpZoom) {
+      cmpZoom.addEventListener('click', () => {
+        const range = $('#cmp-range');
+        const img = (range && Number(range.value) >= 50) ? $('.cmp-after') : $('.cmp-before');
+        if (img) openFor(img, cmpZoom);
+      });
+    }
+
     const hosts = [...$$('.device'), $('#fold')].filter(Boolean);
     for (const host of hosts) {
       if (!host.querySelector('img[data-zoom]')) continue;
@@ -334,9 +218,6 @@ function makeSvg(id, cls) {
         let img = host.querySelector('img[data-zoom]');
         if (host.id === 'fold') {
           img = host.dataset.open === 'true' ? $('.fold-open', host) : $('.fold-closed', host);
-        } else if (host.classList.contains('compare-device')) {
-          const range = $('#cmp-range');
-          img = (range && Number(range.value) >= 50) ? $('.cmp-after', host) : $('.cmp-before', host);
         } else if (host.closest('#stepper')) {
           const step = host.closest('#stepper').dataset.step || '0';
           img = $(`.frame[data-frame="${step}"]`, host) || img;
