@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Magic Themer — Icon packs for HONOR</title>
-<meta name="description" content="Magic Themer turns the Android icon packs you already have into HONOR / MagicOS icon themes. Free, offline and open source: no ads, accounts, analytics or network access.">
+<meta name="description" content="Magic Themer turns Android icon packs already installed on your phone into HONOR / MagicOS icon themes. Free, offline, and open source with zero internet permission.">
 <meta name="author" content="Simone Perini">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" id="theme-color" content="#f3f7ea">
@@ -12,7 +12,7 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Magic Themer">
 <meta property="og:title" content="Magic Themer — Icon packs for HONOR">
-<meta property="og:description" content="Turn the icon packs you already have into HONOR / MagicOS icon themes. Free, offline, open source.">
+<meta property="og:description" content="Turn the Android icon packs you already have into HONOR / MagicOS icon themes. Free, offline, open source.">
 <meta property="og:url" content="https://tzii.github.io/magic-themer/">
 <meta property="og:image" content="https://tzii.github.io/magic-themer/images/icon-256.png">
 <meta name="twitter:card" content="summary">
@@ -45,19 +45,6 @@
   <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
-  <!-- App glyphs for the demo phone -->
-  <symbol id="g-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
-  <symbol id="g-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></symbol>
-  <symbol id="g-music" viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></symbol>
-  <symbol id="g-map" viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></symbol>
-  <symbol id="g-mail" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="m4 7 8 6 8-6"/></symbol>
-  <symbol id="g-chat" viewBox="0 0 24 24"><path d="M5 5h14v10H9l-4 4z"/><path d="M9 10h.01M12 10h.01M15 10h.01"/></symbol>
-  <symbol id="g-calendar" viewBox="0 0 24 24"><rect x="4" y="5.5" width="16" height="14" rx="2"/><path d="M4 10h16M8 3.5v4M16 3.5v4"/></symbol>
-  <symbol id="g-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></symbol>
-  <symbol id="g-photo" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="m4 16 5-5 4 4 2-2 5 5"/><circle cx="15.5" cy="9" r="1.5"/></symbol>
-  <symbol id="g-weather" viewBox="0 0 24 24"><path d="M9 5.5a3.5 3.5 0 0 1 3.4 2.6M4.5 9a4.5 4.5 0 0 1 .2-1.3M9 2v1.2M3 4l.9.9"/><path d="M8 19h9a3.5 3.5 0 0 0 0-7 5 5 0 0 0-9.6 1.4A2.8 2.8 0 0 0 8 19z"/></symbol>
-  <symbol id="g-notes" viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/><path d="M14 7l3 3"/></symbol>
-  <symbol id="g-video" viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="3"/><path d="m10.5 9.5 4 2.5-4 2.5z"/></symbol>
   <symbol id="f-fold" viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M12 5v14"/></symbol>
 </svg>
 
@@ -70,145 +57,92 @@
       <span>Magic Themer</span>
     </a>
     <div class="nav-links">
-      <a href="#result">Before &amp; after</a>
-      <a href="#demo">Preview</a>
       <a href="#how">How it works</a>
-      <a href="#features">Features</a>
-      <a href="#screens">Screens</a>
-      <a href="#faq">FAQ</a>
+      <a href="#faq">Compatibility</a>
+      <a href="#download">Download</a>
     </div>
-    <div class="nav-tools">
-      <button type="button" class="icon-btn" id="theme-toggle" hidden aria-label="Switch to dark theme"><svg class="i moon"><use href="#i-moon"/></svg><svg class="i sun"><use href="#i-sun"/></svg></button>
-      <a class="btn btn-sm" href="#download">Download</a>
-    </div>
+    <button type="button" class="icon-btn" id="theme-toggle" hidden aria-label="Switch to dark theme"><svg class="i moon"><use href="#i-moon"/></svg><svg class="i sun"><use href="#i-sun"/></svg></button>
   </nav>
 </header>
 
 <main id="main">
 
-<!-- HERO -->
-<section class="hero wrap" aria-labelledby="hero-title">
+<!-- 1. HERO + REAL HONOR MAGIC V5 BEFORE & AFTER -->
+<section class="hero wrap" id="result" aria-labelledby="hero-title">
   <div class="hero-copy">
     <h1 id="hero-title">Use Android icon packs on <span class="accent">HONOR</span>.</h1>
     <p class="lead">HONOR Themes doesn't support third-party icon packs. <strong>Magic Themer</strong> converts packs already installed on your phone into a real <code>.hnt</code> theme you apply directly in HONOR Themes.</p>
+
     <div class="actions">
       <a class="btn btn-big" href="https://github.com/tzii/magic-themer/releases/download/v0.9.0/Magic-Themer-0.9.0.apk"><svg class="i"><use href="#i-down"/></svg>Download APK (v0.9.0)</a>
       <a class="btn btn-ghost btn-big" href="https://github.com/tzii/magic-themer" rel="noreferrer"><svg class="i"><use href="#i-git"/></svg>Source code</a>
     </div>
+
     <ul class="release-meta" aria-label="Release details">
       <li>2.0&nbsp;MB</li>
       <li>Android 8.0+</li>
-      <li>GPL-3.0</li>
-      <li><a href="https://github.com/tzii/magic-themer/releases/tag/v0.9.0" rel="noreferrer">SHA-256 checksum</a></li>
+      <li>GPL&#8209;3.0</li>
+      <li>Zero internet permission</li>
+      <li><a href="https://github.com/tzii/magic-themer/releases/tag/v0.9.0" rel="noreferrer">SHA&#8209;256 checksum</a></li>
       <li><a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.tzii.magicthemer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftzii%2Fmagic-themer%22%2C%22author%22%3A%22tzii%22%2C%22name%22%3A%22Magic%20Themer%22%7D" rel="noreferrer">Get on Obtainium</a></li>
     </ul>
   </div>
 
-  <div class="hero-art">
-    <img src="./images/mascot.svg" width="420" height="420" alt="The Magic Themer mascot holding a four-colour app tile" fetchpriority="high">
-  </div>
-</section>
-
-<!-- REAL RESULT: BEFORE & AFTER -->
-<section class="section wrap compare-sec" id="result" aria-labelledby="result-title">
-  <div class="section-head">
-    <h2 id="result-title">Before &amp; after on an HONOR Magic&nbsp;V5</h2>
-    <p class="section-note">Drag the handle across the MagicOS home screen to compare stock icons with the open-source <strong>Arcticons</strong> pack applied through HONOR Themes.</p>
-  </div>
-
-  <div class="compare-grid">
-    <div class="compare-phone">
-      <div class="device compare-device">
-        <div class="compare" id="compare" style="--pos: 50%">
-          <img class="cmp-img cmp-before" data-zoom src="./images/honor-before.webp" width="540" height="1210" alt="HONOR Magic V5 home screen before theming, with stock MagicOS icons" loading="lazy" decoding="async">
-          <img class="cmp-img cmp-after" data-zoom src="./images/honor-after.webp" width="540" height="1210" alt="The exact same HONOR Magic V5 home screen after applying an Arcticons theme created with Magic Themer" loading="lazy" decoding="async">
-          <span class="cmp-tag cmp-tag-l" aria-hidden="true">Arcticons</span>
-          <span class="cmp-tag cmp-tag-r" aria-hidden="true">Stock</span>
-          <div class="cmp-line" aria-hidden="true">
-            <span class="cmp-knob"><svg class="i"><use href="#i-prev"/></svg><svg class="i"><use href="#i-next"/></svg></span>
-          </div>
-          <input type="range" class="cmp-range" id="cmp-range" min="0" max="100" value="50" aria-label="Slide to compare stock HONOR icons and themed Arcticons icons">
+  <figure class="hero-compare">
+    <div class="compare-frame">
+      <div class="compare" id="compare" style="--pos: 50%">
+        <img class="cmp-img cmp-before" data-zoom src="./images/honor-before.webp" width="540" height="1210" alt="HONOR Magic V5 home screen before theming, with stock MagicOS icons" fetchpriority="high" decoding="async">
+        <img class="cmp-img cmp-after" data-zoom src="./images/honor-after.webp" width="540" height="1210" alt="The exact same HONOR Magic V5 home screen after applying an Arcticons theme created with Magic Themer" fetchpriority="high" decoding="async">
+        <span class="cmp-tag cmp-tag-l" aria-hidden="true">Arcticons</span>
+        <span class="cmp-tag cmp-tag-r" aria-hidden="true">Stock</span>
+        <div class="cmp-line" aria-hidden="true">
+          <span class="cmp-knob"><svg class="i"><use href="#i-prev"/></svg><svg class="i"><use href="#i-next"/></svg></span>
         </div>
+        <input type="range" class="cmp-range" id="cmp-range" min="0" max="100" value="50" aria-label="Slide to compare stock HONOR icons and themed Arcticons icons">
       </div>
     </div>
 
-    <div class="compare-copy">
-      <p class="panel-label" id="cmp-label">Slide or pick a view</p>
-      <div class="cmp-btns" role="group" aria-labelledby="cmp-label">
-        <button type="button" class="pack" data-cmp="0" aria-pressed="false"><span class="sw sw-stock"></span>Stock MagicOS</button>
-        <button type="button" class="pack" data-cmp="50" aria-pressed="true"><span class="sw sw-split"></span>50 / 50</button>
-        <button type="button" class="pack" data-cmp="100" aria-pressed="false"><span class="sw sw-arc"></span>Arcticons</button>
+    <div class="compare-bar">
+      <div class="cmp-btns" role="group" aria-label="Comparison view">
+        <button type="button" class="seg" data-cmp="0" aria-pressed="false">Stock</button>
+        <button type="button" class="seg" data-cmp="50" aria-pressed="true">Split</button>
+        <button type="button" class="seg" data-cmp="100" aria-pressed="false">Arcticons</button>
       </div>
-      <ul class="cmp-facts">
-        <li><b>Stock MagicOS launcher</b> — keeps your wallpaper, widgets, and system navigation.</li>
-        <li><b>15,476 icons browsable</b> — matched 104 of 125 installed apps automatically; remaining gaps filled in seconds.</li>
-        <li><b>Open-source artwork</b> — captured with the GPL-3.0 Arcticons pack.</li>
-      </ul>
+      <button type="button" class="cmp-zoom" id="cmp-zoom" aria-label="Open full uncropped HONOR Magic V5 screenshots"><svg class="i"><use href="#i-zoom"/></svg>Full capture</button>
     </div>
+
+    <figcaption class="compare-cap">
+      Real HONOR Magic&nbsp;V5 home screen: stock MagicOS vs. GPL&#8209;3.0 <b>Arcticons</b> (104 of 125 apps matched automatically).
+      <noscript class="nojs-links">
+        <a href="./images/honor-before.webp">Full Stock capture</a>
+        <a href="./images/honor-after.webp">Full Arcticons capture</a>
+      </noscript>
+    </figcaption>
+  </figure>
+
+  <div class="hero-note">
+    <img class="hero-mascot" src="./images/mascot.svg" width="56" height="56" alt="Magic Themer mascot">
+    <p>Verified on an <b>HONOR Magic&nbsp;V5</b> with MagicOS&nbsp;10 and&nbsp;11. Keeps your stock launcher, wallpaper, and widgets.</p>
   </div>
 </section>
 
-<!-- DEMO -->
-<section class="section wrap demo" id="demo" aria-labelledby="demo-title">
-  <div class="section-head">
-    <h2 id="demo-title">Interactive pack preview</h2>
-    <p class="section-note">Select a sample style to see how Magic Themer maps icons and flags uncovered apps under <b>Needs icon</b>.</p>
-  </div>
-
-  <div class="demo-grid">
-    <div class="phone" id="phone">
-      <div class="phone-screen" id="screen" data-pack="stock">
-        <div class="status" aria-hidden="true"><span>9:41</span><span class="dots"><i></i><i></i><i></i></span></div>
-        <ul class="apps" id="apps" aria-label="Home screen preview">
-          <li class="app" data-style="stock" data-app="camera"><span class="ico"><svg><use href="#g-camera"/></svg></span><span class="lbl">Camera</span></li>
-          <li class="app" data-style="stock" data-app="clock"><span class="ico"><svg><use href="#g-clock"/></svg></span><span class="lbl">Clock</span></li>
-          <li class="app" data-style="stock" data-app="music"><span class="ico"><svg><use href="#g-music"/></svg></span><span class="lbl">Music</span></li>
-          <li class="app" data-style="stock" data-app="map"><span class="ico"><svg><use href="#g-map"/></svg></span><span class="lbl">Maps</span></li>
-          <li class="app" data-style="stock" data-app="mail"><span class="ico"><svg><use href="#g-mail"/></svg></span><span class="lbl">Mail</span></li>
-          <li class="app" data-style="stock" data-app="chat"><span class="ico"><svg><use href="#g-chat"/></svg></span><span class="lbl">Chat</span></li>
-          <li class="app" data-style="stock" data-app="calendar"><span class="ico"><svg><use href="#g-calendar"/></svg></span><span class="lbl">Calendar</span></li>
-          <li class="app" data-style="stock" data-app="gear"><span class="ico"><svg><use href="#g-gear"/></svg></span><span class="lbl">Settings</span></li>
-          <li class="app" data-style="stock" data-app="photo"><span class="ico"><svg><use href="#g-photo"/></svg></span><span class="lbl">Gallery</span></li>
-          <li class="app" data-style="stock" data-app="weather"><span class="ico"><svg><use href="#g-weather"/></svg></span><span class="lbl">Weather</span></li>
-          <li class="app" data-style="stock" data-app="notes"><span class="ico"><svg><use href="#g-notes"/></svg></span><span class="lbl">Notes</span></li>
-          <li class="app" data-style="stock" data-app="video"><span class="ico"><svg><use href="#g-video"/></svg></span><span class="lbl">Videos</span></li>
-        </ul>
-        <div class="dock" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-      </div>
-    </div>
-
-    <div class="demo-panel">
-      <p class="panel-label" id="pack-label">Choose a sample pack</p>
-      <div class="packs" role="group" aria-labelledby="pack-label">
-        <button type="button" class="pack" data-pack="stock" aria-pressed="true"><span class="sw sw-stock"></span>Stock</button>
-        <button type="button" class="pack" data-pack="mint" aria-pressed="false"><span class="sw sw-mint"></span>Mint</button>
-        <button type="button" class="pack" data-pack="candy" aria-pressed="false"><span class="sw sw-candy"></span>Candy</button>
-        <button type="button" class="pack" data-pack="night" aria-pressed="false"><span class="sw sw-night"></span>Midnight</button>
-      </div>
-      <div class="meter" id="meter" aria-hidden="true"><span id="meter-fill"></span></div>
-      <p class="demo-status" id="demo-status" role="status" aria-live="off">Stock icons shown. Pick a pack to preview.</p>
-      <button type="button" class="btn btn-fill" id="fill-gap" hidden>Assign suggested icon</button>
-    </div>
-  </div>
-</section>
-
-<!-- HOW -->
+<!-- 2. FOUR-STEP WALKTHROUGH + FOLDABLE ADAPTATION -->
 <section class="section how" id="how" aria-labelledby="how-title">
   <div class="wrap">
     <div class="section-head">
       <h2 id="how-title">How it works</h2>
-      <p class="section-note">Install any Android icon pack as usual, then build your HONOR theme in four steps. Tap any screenshot to zoom.</p>
+      <p class="section-note">Install any Android icon pack as usual, then build your HONOR theme in four steps.</p>
     </div>
 
     <ol class="steps" id="steps">
       <li class="step">
         <div class="step-copy">
           <span class="num" aria-hidden="true">1</span>
-          <h3>Choose a pack</h3>
-          <p>Tap <b>Choose pack</b> and pick an installed icon pack. To modify an existing theme instead, use <b>Open .hnt</b> to edit its icons and details while keeping its wallpapers, fonts, and other modules intact.</p>
+          <h3>Choose a pack or open a theme</h3>
+          <p>Tap <b>Choose pack</b> and pick an installed icon pack (Nova, ADW, Lawnchair, Smart Launcher, and similar formats). To edit an existing theme instead, use <b>Open .hnt</b> to change its icons and details while keeping its wallpapers, fonts, and other modules intact in a new copy.</p>
         </div>
         <figure class="shots">
-          <div class="device"><img data-zoom src="./images/start.webp" width="540" height="1200" alt="Magic Themer's start screen with Choose pack and Open .hnt buttons" loading="lazy" decoding="async"></div>
+          <div class="device"><img data-zoom src="./images/start.webp" width="540" height="1200" alt="Magic Themer start screen with Choose pack and Open .hnt buttons" loading="lazy" decoding="async"></div>
         </figure>
       </li>
 
@@ -216,7 +150,8 @@
         <div class="step-copy">
           <span class="num" aria-hidden="true">2</span>
           <h3>Fill the gaps</h3>
-          <p><b>Needs icon</b> lists uncovered apps. Tap an app for offline suggestions, search the full pack, or use <b>Pick image</b> / <b>Ask AI</b> to supply a custom icon or batch grid matched to your pack's sizing.</p>
+          <p><b>Needs icon</b> lists uncovered apps with offline suggestions and forgiving search, while <b>Original icons</b> shows each app's real icon underneath your active theme. You can also import custom images with padding trim and automatic pack sizing.</p>
+          <p>For missing artwork, <b>Ask AI</b> builds a style reference sheet and text prompt locally on your phone. Nothing leaves your device unless you choose to share that prompt with an external assistant, and Magic Themer can slice returned 2×2 or 3×3 grids.</p>
         </div>
         <figure class="shots stepper" id="stepper">
           <div class="device">
@@ -224,7 +159,7 @@
               <img class="frame" data-zoom data-frame="0" src="./images/gap-list.webp" width="540" height="1210" alt="Apps list on an HONOR Magic V5 with Arcticons where Geekbench 7 is marked Needs icon" loading="lazy" decoding="async">
               <img class="frame" data-zoom data-frame="1" src="./images/suggestions.webp" width="540" height="1210" alt="Icon for Geekbench 7: 12 suggested icons, led by Geekbench which matches the launcher activity" loading="lazy" decoding="async">
               <img class="frame" data-zoom data-frame="2" src="./images/customized.webp" width="540" height="1210" alt="Geekbench 7 now marked Customized with the chosen Arcticons icon, updating to 105 of 125 apps themed" loading="lazy" decoding="async">
-              <button type="button" class="hotspot" data-on="0" style="--x:4%;--y:41.2%;--w:92%;--h:8.2%" aria-label="Tap Geekbench 7, which needs an icon"><span>Select app</span></button>
+              <button type="button" class="hotspot" data-on="0" style="--x:4%;--y:41.2%;--w:92%;--h:8.2%" aria-label="Select Geekbench 7, which needs an icon"><span>Select app</span></button>
               <button type="button" class="hotspot" data-on="1" style="--x:4.5%;--y:26.8%;--w:30.2%;--h:23.4%" aria-label="Pick the suggested Geekbench icon"><span>Pick match</span></button>
               <span class="hotspot done" data-on="2" style="--x:4%;--y:41.2%;--w:92%;--h:8.2%" aria-hidden="true"><span>Customized</span></span>
             </div>
@@ -242,6 +177,7 @@
           <span class="num" aria-hidden="true">3</span>
           <h3>Configure theme details</h3>
           <p>Check the theme name and designer in <b>Theme</b>. Keep <b>Whole icon pack</b> on to include mapped apps you haven't installed yet, or turn it off to export installed apps only.</p>
+          <p>Optional toggles include live daily calendar icons (days 1–31), pack fallback masks and backgrounds for unmatched apps, and home or lock screen wallpapers.</p>
         </div>
         <figure class="shots">
           <div class="device"><img data-zoom src="./images/theme.webp" width="540" height="1200" alt="Theme tab with theme name, designer, description, the Whole icon pack switch and the HONOR .hnt file format" loading="lazy" decoding="async"></div>
@@ -253,7 +189,7 @@
           <span class="num" aria-hidden="true">4</span>
           <h3>Save and apply</h3>
           <p>Tap <b>Save theme</b> and save into <code>HONOR/Themes</code>. Magic Themer reads the saved file back to verify its byte length and SHA-256 checksum.</p>
-          <p>Tap <b>Open Themes</b> to refresh the local theme list on MagicOS 11, then open <b>Me → My downloads → Customize → Icons</b> and apply your theme.</p>
+          <p>Tap <b>Open Themes</b> to refresh the local theme list on MagicOS&nbsp;11, then open <b>Me → My downloads → Customize → Icons</b> and apply your theme.</p>
           <aside class="note-box">
             <b>Older MagicOS build not showing it?</b> Tap <b>App info</b> in the save dialog, choose <b>Force stop</b>, then reopen Themes.
           </aside>
@@ -263,36 +199,6 @@
         </figure>
       </li>
     </ol>
-  </div>
-</section>
-
-<!-- FEATURES -->
-<section class="section wrap" id="features" aria-labelledby="features-title">
-  <div class="section-head">
-    <h2 id="features-title">Features</h2>
-  </div>
-  <ul class="feature-grid">
-    <li class="feature"><h3>Reads installed packs</h3><p>Supports common Android launcher formats: Nova, ADW, Lawnchair, Smart Launcher, and others.</p></li>
-    <li class="feature"><h3>Gap detection &amp; suggestions</h3><p><b>Needs icon</b> lists uncovered apps with offline name and category suggestions.</p><img class="loupe" src="./images/loupe-gap.webp" width="540" height="109" alt="Real app row on HONOR Magic V5: Geekbench 7 marked Needs icon" loading="lazy" decoding="async"></li>
-    <li class="feature"><h3>Original icons toggle</h3><p>Preview each app's own icon instead of your currently applied theme so real coverage is visible.</p><img class="loupe" src="./images/loupe-original.webp" width="540" height="192" alt="Real app row on HONOR Magic V5: 104 of 125 apps themed, Original icons switch on, and Camera paired with its Arcticons icon" loading="lazy" decoding="async"></li>
-    <li class="feature"><h3>Forgiving search</h3><p>Matches apps and pack artwork even with typos, split words, or initials.</p></li>
-    <li class="feature"><h3>Non-destructive editing</h3><p>Opens ordinary <code>.hnt</code> themes and saves a new copy without overwriting themes from elsewhere.</p><img class="loupe" src="./images/loupe-copy.webp" width="540" height="180" alt="Real app message: Theme opened. Original file preserved; saving creates a new copy. Save theme copy button" loading="lazy" decoding="async"></li>
-    <li class="feature"><h3>Flags unthemeable builds</h3><p>Identifies apps HONOR's framework skips, including repackaged builds and <code>shortcut</code>/<code>.cts</code> exclusions.</p></li>
-    <li class="feature"><h3>Custom image icons</h3><p>Pick or share any image, trim padding, remove solid backgrounds, and auto-match your pack's optical sizing.</p></li>
-    <li class="feature"><h3>Ask AI &amp; batch grids</h3><p>Generate an offline style reference sheet and prompt, slice 2×2 or 3×3 grids, or match multiple images by filename.</p></li>
-    <li class="feature"><h3>Live calendar &amp; fallback masks</h3><p>Opt-in daily calendar sprites (days 1–31) from your pack plus non-blank fallback masks and backgrounds.</p></li>
-    <li class="feature"><h3>Save folder &amp; Saved themes</h3><p>Save directly into <code>HONOR/Themes</code>, revisit saved themes with <b>Edit again</b>, and bundle optional wallpapers.</p></li>
-    <li class="feature"><h3>Light, dark &amp; foldables</h3><p>Follows system light/dark mode and adapts column counts for foldables, tablets, and landscape.</p><img class="loupe" src="./images/loupe-fold.webp" width="640" height="135" alt="Real app row on an unfolded screen: six pack icons side by side in dark mode" loading="lazy" decoding="async"></li>
-  </ul>
-</section>
-
-<!-- SCREENS -->
-<section class="section screens" id="screens" aria-labelledby="gallery-title">
-  <div class="wrap">
-    <div class="section-head">
-      <h2 id="gallery-title">Screenshots</h2>
-      <p class="section-note">Captured on an HONOR Magic V5 and the Android emulator.</p>
-    </div>
 
     <div class="fold-stage">
       <div class="fold-wrap">
@@ -303,81 +209,85 @@
       </div>
       <div class="fold-copy">
         <h3>Adapts to foldables and dark mode</h3>
-        <p>The <b>Pack icons</b> tab on a cover screen in light mode and unfolded in dark mode, expanding from three columns to six.</p>
-        <button type="button" class="btn btn-ghost" id="fold-toggle" aria-pressed="false"><svg class="i"><use href="#f-fold"/></svg><span>Unfold &amp; go dark</span></button>
+        <p>Follows your system theme and expands from three columns on a cover screen to six when unfolded on foldables, tablets, and landscape screens.</p>
+        <button type="button" class="btn btn-ghost" id="fold-toggle" aria-pressed="false"><svg class="i"><use href="#f-fold"/></svg><span>Show unfolded dark view</span></button>
       </div>
     </div>
   </div>
-
-  <div class="gallery" id="gallery" role="region" tabindex="0" aria-label="More screenshots, scroll sideways">
-    <figure class="g-item"><div class="device"><img data-zoom src="./images/original-on.webp" width="540" height="1210" alt="Apps tab on an HONOR Magic V5 using Arcticons (15,476 icons), with Original icons switched on" loading="lazy" decoding="async"></div><figcaption>Original icons &amp; 15,000+ icons</figcaption></figure>
-    <figure class="g-item"><div class="device"><img data-zoom src="./images/pack-picker.webp" width="540" height="1210" alt="Choose icon pack sheet listing five icon packs installed on the phone" loading="lazy" decoding="async"></div><figcaption>Pick any installed pack</figcaption></figure>
-    <figure class="g-item"><div class="device"><img data-zoom src="./images/import.webp" width="540" height="1200" alt="An imported theme open for editing, with theme name, designer and description fields and Apply whole pack to theme" loading="lazy" decoding="async"></div><figcaption>Edit an existing theme</figcaption></figure>
-    <figure class="g-item"><div class="device"><img data-zoom src="./images/suggestions.webp" width="540" height="1210" alt="Icon picker for Geekbench 7 with 12 suggested Arcticons icons at the top" loading="lazy" decoding="async"></div><figcaption>Suggestions first</figcaption></figure>
-  </div>
 </section>
 
-<!-- PRIVACY -->
-<section class="section wrap" aria-labelledby="privacy-title">
-  <div class="promise">
-    <div class="promise-copy">
-      <h2 id="privacy-title">Fully offline</h2>
-      <p>Magic Themer requests zero network permissions. Your icon packs, installed app list, and exported themes stay on your phone, inside a ~2&nbsp;MB reproducible APK.</p>
-    </div>
-    <ul class="privacy-list">
-      <li>No ads</li>
-      <li>No accounts</li>
-      <li>No analytics</li>
-      <li>No internet permission</li>
-    </ul>
-  </div>
-</section>
-
-<!-- FAQ -->
+<!-- 3. COMPATIBILITY & TROUBLESHOOTING FAQ -->
 <section class="section wrap" id="faq" aria-labelledby="faq-title">
   <div class="section-head">
-    <h2 id="faq-title">Frequently asked questions</h2>
+    <h2 id="faq-title">Compatibility &amp; troubleshooting</h2>
+    <p class="section-note">What has been verified on real hardware, and the MagicOS limits Magic Themer cannot bypass.</p>
   </div>
   <div class="faq">
     <details open>
-      <summary>Which phones does it work on?</summary>
-      <p>Tested on an <b>HONOR Magic V5 with MagicOS 11 (EEA / Android 17) and MagicOS 10 (EU)</b>. Other HONOR and Huawei devices may work but haven't been verified directly. Requires Android 8.0 or newer.</p>
+      <summary>Which phones and MagicOS versions does it work on?</summary>
+      <p>Verified directly on an <b>HONOR Magic&nbsp;V5 running MagicOS&nbsp;11 (EEA / Android&nbsp;17) and MagicOS&nbsp;10 (EU)</b>. Other HONOR and Huawei devices may work but have not been tested directly. Requires Android&nbsp;8.0 or newer.</p>
     </details>
     <details>
-      <summary>Does it unlock paid icon packs?</summary>
-      <p>No. Install packs from Google Play as usual; Magic Themer only reads what's already on your phone. Icon artwork belongs to its creators, so keep themes made from packs for personal use unless the pack's author allows sharing.</p>
+      <summary>Does Ask AI or anything else send data off my phone?</summary>
+      <p>No. Magic Themer does not request <code>android.permission.INTERNET</code>, so it cannot connect to any server. <b>Ask AI</b> creates a style reference image and text prompt locally on your device; nothing is sent anywhere unless you manually share those files with an external assistant.</p>
     </details>
     <details>
-      <summary>What doesn't carry over from a pack?</summary>
-      <p>Opt-in live daily calendar icons (1–31) and pack fallback masks/backgrounds are supported in <b>Theme → Icons</b>. Dynamic clocks remain static 192&nbsp;px PNGs. HONOR themes one icon per app package, so apps with several launcher activities share one icon.</p>
+      <summary>Why are some apps marked "HONOR can't theme" or still stock?</summary>
+      <p>HONOR's framework skips apps whose internal resource package differs from their installed package name, and any package or activity containing <code>shortcut</code> or <code>.cts</code>. Magic Themer flags these under <b>HONOR can't theme</b>. Also, apps installed after applying a theme keep stock icons until you re-apply the theme in HONOR Themes.</p>
     </details>
     <details>
-      <summary>Can it make wallpapers, fonts or lock screens?</summary>
-      <p>Home and lock screen wallpapers from your installed icon packs or photos are supported in <b>Theme → Wallpaper</b>. New fonts, lock screens and system UI can't be created. When you edit an existing theme, its wallpapers, fonts and other modules are kept as they are. Encrypted, signed or otherwise unusual theme formats aren't supported.</p>
+      <summary>What doesn't carry over from an icon pack?</summary>
+      <p>Live daily calendar sprites (days 1–31) and pack fallback masks or backgrounds are supported in <b>Theme → Icons</b>. Dynamic clocks export as static 192&nbsp;px PNGs. HONOR themes one icon per app package, so apps with multiple launcher activities share one icon.</p>
+    </details>
+    <details>
+      <summary>Does it unlock paid packs, or create fonts and lock screens?</summary>
+      <p>No. Install packs from Google Play as usual; Magic Themer only reads packs already on your phone, and icon artwork belongs to its creators. Home and lock wallpapers are supported in <b>Theme → Wallpaper</b>; new fonts, lock screens, and system UI cannot be created, though existing ones are preserved when editing an unencrypted <code>.hnt</code> theme.</p>
     </details>
     <details>
       <summary>I used v0.7.0 or earlier. What changes?</summary>
-      <p>From v0.7.1 the app ID is <code>com.tzii.magicthemer</code>, so Android installs it next to the old <code>dev.magicthemer</code> app. Export any themes you want to keep from the old app and open them in the new one. Settings and assignments don't transfer automatically.</p>
+      <p>From v0.7.1 the app ID is <code>com.tzii.magicthemer</code>, so Android installs it alongside the older <code>dev.magicthemer</code> app. Export any themes you want to keep from the old app and open them in the new one; settings and assignments do not transfer automatically.</p>
     </details>
   </div>
 </section>
 
-<!-- DOWNLOAD -->
+<!-- 4. DOWNLOAD & VERIFICATION -->
 <section class="section wrap" id="download" aria-labelledby="dl-title">
-  <div class="cta">
-    <h2 id="dl-title">Download Magic Themer</h2>
-    <p>Version 0.9.0 (2.0&nbsp;MB), Android 8.0+. Free and open source under GNU GPL v3.</p>
-    <div class="actions">
-      <a class="btn btn-big btn-light" href="https://github.com/tzii/magic-themer/releases/download/v0.9.0/Magic-Themer-0.9.0.apk"><svg class="i"><use href="#i-down"/></svg>Download v0.9.0 APK</a>
-      <a class="btn btn-big btn-outline-light" href="https://github.com/tzii/magic-themer/releases" rel="noreferrer">All releases &amp; checksums<svg class="i"><use href="#i-out"/></svg></a>
+  <div class="download-panel">
+    <div class="download-main">
+      <h2 id="dl-title">Download Magic Themer</h2>
+      <p>Version 0.9.0 (2.0&nbsp;MB), Android 8.0+, GNU GPL v3. Free, offline, and open source.</p>
+      <div class="actions">
+        <a class="btn btn-big btn-light" href="https://github.com/tzii/magic-themer/releases/download/v0.9.0/Magic-Themer-0.9.0.apk"><svg class="i"><use href="#i-down"/></svg>Download v0.9.0 APK</a>
+        <a class="btn btn-big btn-outline-light" href="https://github.com/tzii/magic-themer/releases/tag/v0.9.0" rel="noreferrer">Release &amp; SHA-256<svg class="i"><use href="#i-out"/></svg></a>
+      </div>
+      <div class="download-links">
+        <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.tzii.magicthemer%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Ftzii%2Fmagic-themer%22%2C%22author%22%3A%22tzii%22%2C%22name%22%3A%22Magic%20Themer%22%7D" rel="noreferrer">Track updates in Obtainium</a>
+        <a href="https://github.com/tzii/magic-themer/releases" rel="noreferrer">All releases</a>
+        <a href="https://github.com/tzii/magic-themer/blob/main/docs/FDROID.md" rel="noreferrer">Reproducible build recipe</a>
+      </div>
     </div>
+
+    <dl class="verify-list">
+      <div>
+        <dt>Network access</dt>
+        <dd>Requests no <code>android.permission.INTERNET</code>. No ads, accounts, or analytics; verify with <code>aapt2 dump permissions</code>.</dd>
+      </div>
+      <div>
+        <dt>APK verification</dt>
+        <dd>Check the downloaded file's SHA&#8209;256 against the v0.9.0 release checksum. Release APKs are built deterministically.</dd>
+      </div>
+      <div>
+        <dt>Signing certificate (SHA-256)</dt>
+        <dd><code class="fingerprint">8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc29216b9e460</code></dd>
+      </div>
+    </dl>
   </div>
 </section>
 
 </main>
 
 <footer class="site-footer wrap">
-  <p>By <a href="https://tzii.github.io/">Simone Perini</a>. Licensed under <a href="https://github.com/tzii/magic-themer/blob/main/LICENSE" rel="noreferrer">GNU GPL v3</a>. Not affiliated with HONOR.</p>
+  <p>Made by <a href="https://tzii.github.io/">tzii</a>. Licensed under <a href="https://github.com/tzii/magic-themer/blob/main/LICENSE" rel="noreferrer">GNU GPL v3</a>. Not affiliated with HONOR.</p>
   <nav aria-label="Footer">
     <a href="https://github.com/tzii/magic-themer" rel="noreferrer">GitHub</a>
     <a href="https://github.com/tzii/magic-themer/blob/main/CHANGELOG.md" rel="noreferrer">Changelog</a>
@@ -387,7 +297,7 @@
 
 <dialog class="lightbox" id="lightbox" aria-label="Screenshot viewer">
   <figure>
-    <img id="lb-img" src="data:," alt="">
+    <img id="lb-img" alt="">
     <figcaption id="lb-cap"></figcaption>
   </figure>
   <button type="button" class="lb-btn lb-prev" id="lb-prev" aria-label="Previous screenshot"><svg class="i"><use href="#i-prev"/></svg></button>
