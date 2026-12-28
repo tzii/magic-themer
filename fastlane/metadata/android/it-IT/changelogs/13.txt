@@ -1,0 +1,4 @@
+- Salvataggio più leggero dei temi grandi: molta meno memoria allocata, stesso risultato.
+- Miniature più veloci nei temi aperti e anteprime delle icone più leggere.
+- Schermate più pulite, con meno etichette e descrizioni più brevi.
+- Icona dell'app aggiornata.
