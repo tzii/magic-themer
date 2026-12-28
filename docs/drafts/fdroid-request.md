@@ -1,148 +1,135 @@
-# F-Droid Submission Kit — Magic Themer (`com.tzii.magicthemer`)
+# F-Droid submission kit: Magic Themer v0.9.1
 
-This file contains everything needed to submit **Magic Themer** to F-Droid:
-- **Option 1 (Recommended):** Open a Merge Request on [`fdroid/fdroiddata`](https://gitlab.com/fdroid/fdroiddata) adding `metadata/com.tzii.magicthemer.yml`.
-- **Option 2 (Alternative):** Open a Request for Packaging (RFP) issue on [`fdroid/rfp`](https://gitlab.com/fdroid/rfp).
+Open a merge request on [`fdroid/fdroiddata`](https://gitlab.com/fdroid/fdroiddata) that adds one file, `metadata/com.tzii.magicthemer.yml`. An RFP issue is not needed when you submit the recipe yourself.
 
-> **When to submit:** **`v0.9.0` (`versionCode: 12`)** is published on `main` with a signed release APK (`Magic-Themer-0.9.0.apk`) and green CI. Future releases on `main` will be tracked automatically via `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$` (ignoring pre-release tags like `v0.9.0-rc.1`).
+## Before you start
 
----
+- [ ] `v0.9.1` is tagged on `main` and pushed.
+- [ ] `Magic-Themer-0.9.1.apk`, signed with the permanent key, is attached to the [v0.9.1 release](https://github.com/tzii/magic-themer/releases/tag/v0.9.1). F-Droid's build fails without it.
+- [ ] `python qa/unsigned_sha256.py Magic-Themer-0.9.1.apk` matches the Linux hash in [`docs/FDROID.md`](../FDROID.md#unsigned-release-hashes).
 
-## Option 1 (Recommended): Merge Request to `fdroid/fdroiddata`
+## 1. Create the branch
 
-### Metadata file path
-`metadata/com.tzii.magicthemer.yml`
-
-### File contents (`metadata/com.tzii.magicthemer.yml`)
-
-```yaml
-Categories:
-  - Theming
-License: GPL-3.0-only
-AuthorName: tzii
-AuthorWebSite: https://tzii.github.io/
-WebSite: https://tzii.github.io/magic-themer/
-SourceCode: https://github.com/tzii/magic-themer
-IssueTracker: https://github.com/tzii/magic-themer/issues
-Changelog: https://github.com/tzii/magic-themer/blob/HEAD/CHANGELOG.md
-
-AutoName: Magic Themer
-
-RepoType: git
-Repo: https://github.com/tzii/magic-themer.git
-Binaries: https://github.com/tzii/magic-themer/releases/download/v%v/Magic-Themer-%v.apk
-
-Builds:
-  - versionName: 0.9.0
-    versionCode: 12
-    commit: v0.9.0
-    subdir: app
-    gradle:
-      - yes
-
-AllowedAPKSigningKeys: 8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc29216b9e460
-
-AutoUpdateMode: Version
-UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$
-CurrentVersion: 0.9.0
-CurrentVersionCode: 12
-```
-
-> **Note on `UpdateCheckMode`:** The space (not colon) between `Tags` and `^v[0-9]+\.[0-9]+\.[0-9]+$` matches `fdroidserver/checkupdates.py` (`mode[5:]`), ensuring pre-release tags such as `v0.9.0-rc.1` and `v0.6.0-debug` are ignored.
-
-### Commands (fork `fdroid/fdroiddata` on GitLab first)
+Run this in Git Bash, Linux or macOS, from the folder that contains your `magic-themer` checkout:
 
 ```bash
-git clone https://gitlab.com/<your-gitlab-user>/fdroiddata.git
-cd fdroiddata
-git checkout -b add-com.tzii.magicthemer
+git -C magic-themer fetch origin --tags
+COMMIT=$(git -C magic-themer rev-parse 'v0.9.1^{commit}')   # the commit, not the tag object
+echo "$COMMIT"
 
-# Place the YAML above at metadata/com.tzii.magicthemer.yml
-# Validate metadata and verify reproducible build (requires fdroidserver + Android SDK):
-fdroid readmeta
-fdroid lint com.tzii.magicthemer
-fdroid build --verify --verbose --latest com.tzii.magicthemer
+git clone --filter=blob:none https://gitlab.com/tizzone/fdroiddata.git
+cd fdroiddata
+git remote add upstream https://gitlab.com/fdroid/fdroiddata.git
+git fetch upstream master
+git switch -c com.tzii.magicthemer --no-track upstream/master
+
+git -C ../magic-themer show origin/main:docs/drafts/com.tzii.magicthemer.yml \
+  | sed "s/REPLACE_WITH_V0_9_1_COMMIT/$COMMIT/" > metadata/com.tzii.magicthemer.yml
+grep commit: metadata/com.tzii.magicthemer.yml              # must show the 40-character hash
 
 git add metadata/com.tzii.magicthemer.yml
-git commit -m "New App: com.tzii.magicthemer"
-git push -u origin add-com.tzii.magicthemer
+git commit -m "New app: Magic Themer"
+git push -u origin com.tzii.magicthemer
 ```
 
-### Merge Request title
+If `fdroiddata` is already cloned, skip the clone and start from the `git fetch` line. The recipe is read from `origin/main`, so this kit must be merged first.
+
+Optional local checks, on Linux with `pip install fdroidserver`:
+
+```bash
+fdroid lint com.tzii.magicthemer
+fdroid rewritemeta com.tzii.magicthemer && git diff --exit-code
+fdroid checkupdates --allow-dirty com.tzii.magicthemer
+fdroid build -v -l com.tzii.magicthemer                     # also compares with Binaries:
+```
+
+## 2. Open the merge request
+
+<https://gitlab.com/tizzone/fdroiddata/-/merge_requests/new?merge_request%5Bsource_branch%5D=com.tzii.magicthemer>
+
+Target `fdroid/fdroiddata`, branch `master`. Title:
+
 ```text
-Add Magic Themer (com.tzii.magicthemer)
+New app: Magic Themer
 ```
 
-### Merge Request description (copy-paste)
+Read the description below before posting it. It speaks for you, so correct anything that isn't true, especially the AI and testing lines.
 
 ```markdown
-### Introduction
-**Magic Themer** (`com.tzii.magicthemer`) is a free, GPL-3.0-only, completely offline Android app that converts installed Android icon packs (Nova, ADW, Lawnchair, Smart Launcher, etc.) into native HONOR / MagicOS `.hnt` icon themes. It also lets users edit existing local `.hnt` themes non-destructively and fill missing icons with ranked offline suggestions.
+## Abstract for new app inclusion
 
-- **Zero network access / zero telemetry:** no `INTERNET` permission (only `com.tzii.magicthemer.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` from AndroidX/Material).
-- **Reproducible builds enabled:** `vcsInfo { include = false }` and `dependenciesInfo { includeInApk = false; includeInBundle = false }` are configured in `app/build.gradle.kts`.
-- **Fastlane metadata included:** English (`en-US`) and Italian (`it-IT`) descriptions, screenshots, icon, and changelogs live in `fastlane/metadata/android/`.
-- **AI-assisted development disclosure:** Parts of this app's implementation and review were assisted by AI coding tools. I am the author and maintainer (`tzii`), have reviewed and tested the app on real hardware (HONOR Magic V5, MagicOS 10 & 11) plus unit/QA test harnesses, and take full accountability for code quality, security, licensing, and ongoing maintenance.
+### Please introduce the functions and usage of your app in summary, and also attach some screenshots.
 
-### Checklist
-- [x] The app complies with the [inclusion criteria](https://f-droid.org/docs/Inclusion_Policy/).
-- [x] I am the upstream app author (`tzii`).
-- [x] The app is not already listed in `fdroiddata` or `fdroid/rfp`.
-- [x] Fastlane metadata (`en-US` and `it-IT`, screenshots, changelogs ≤ 500 chars) is present in the upstream repo.
-- [x] Zero proprietary dependencies, zero tracking, zero ads, zero `INTERNET` permission.
-- [x] Reproducible build configured (`Binaries` and `AllowedAPKSigningKeys` provided).
+Magic Themer turns Android icon packs already installed on the phone into icon themes for HONOR / MagicOS (`.hnt`), whose Themes app can't use icon packs directly. You choose a pack, fill in missing icons app by app, save the theme, and apply it in HONOR Themes. It can also edit existing local `.hnt` files.
 
-### Build details
-- Gradle wrapper: `9.9.2` (SHA-256 verified via `distributionSha256Sum`)
-- AGP: `9.5.3` / Kotlin: `2.4.21` / `compileSdk`: `37` / `targetSdk`: `37` / `minSdk`: `26`
-- Minimum JDK for Gradle 9 / AGP 9: **JDK 17** (CI runs on Temurin JDK 21)
-- Signing certificate SHA-256: `8f4e78877186c72e128376d60e231aa108ba8009ad59a44b534fc29216b9e460`
-- Pre-release tags excluded via `UpdateCheckMode: Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`
+It works offline: there is no `INTERNET` permission, and no ads, accounts or analytics.
 
-### Links
-- Source code: https://github.com/tzii/magic-themer
-- Website: https://tzii.github.io/magic-themer/
-- Issue tracker: https://github.com/tzii/magic-themer/issues
-- Reproducible build notes: https://github.com/tzii/magic-themer/blob/main/docs/FDROID.md
-- Releases: https://github.com/tzii/magic-themer/releases
+| | | |
+|---|---|---|
+| ![](https://raw.githubusercontent.com/tzii/magic-themer/v0.9.1/fastlane/metadata/android/en-US/images/phoneScreenshots/1_home_after.png) | ![](https://raw.githubusercontent.com/tzii/magic-themer/v0.9.1/fastlane/metadata/android/en-US/images/phoneScreenshots/2_apps_original.png) | ![](https://raw.githubusercontent.com/tzii/magic-themer/v0.9.1/fastlane/metadata/android/en-US/images/phoneScreenshots/4_suggestions.png) |
+
+### Please elaborate why you wrote this app. Please highlight the unique functions it provides over other similar apps in F-Droid.
+
+HONOR phones have no built-in way to use standard Android icon packs. As far as I know, no other app on F-Droid creates HONOR / MagicOS themes. It can export a whole pack or only installed apps, suggests icons for apps the pack doesn't cover, and keeps wallpapers, fonts and other parts of a theme intact when editing it.
+
+The result is only useful on HONOR / MagicOS phones. It is tested on an HONOR Magic V5 with MagicOS 10 and 11.
+
+## Checklist
+
+### Policy
+
+* [x] The app complies with the [inclusion policy](https://f-droid.org/docs/Inclusion_Policy). **About the 6 months of public development:** the repository dates from 2026-10-07, so the app is younger than that. I'm asking for the exception for authors who maintain other apps on F-Droid: I also maintain [ThystTV](https://f-droid.org/packages/com.tzii.thysttv/) (`com.tzii.thysttv`, added in !60245).
+* [x] The original app author has been notified (and does not oppose the inclusion). I'm the author.
+* [x] The upstream app source code repo contains the app metadata in a Fastlane folder structure: `en-US` and `it-IT` texts and changelogs, with the icon and screenshots in `en-US`.
+
+### Docs
+
+* [x] Please read [the guide](https://gitlab.com/fdroid/fdroiddata/-/blob/master/CONTRIBUTING.md) first if this is your first contribution.
+* [x] Please make sure your metadata follows the best practice in [our templates](https://gitlab.com/fdroid/fdroiddata/tree/master/templates).
+* [x] Please read the [Build Metadata Reference](https://f-droid.org/docs/Build_Metadata_Reference/) and make sure your metadata is valid.
+* [x] Please read the [Quick Start Guide](https://f-droid.org/en/docs/Submitting_to_F-Droid_Quick_Start_Guide/).
+
+### Merge Request Setup
+
+* [x] The title of this merge request should follow "New app: app name" format.
+* [x] Please make sure your fdroiddata fork is public and your branch is not protected.
+* [x] Please read [our Git guide](https://gitlab.com/fdroid/wiki/-/wikis/Tips-for-fdroiddata-contributors/Git-Usage) if you don't know how to rebase your branch.
+* [x] All related fdroiddata and RFP issues have been referenced in this merge request. There are none.
+* [x] Please only submit one app in one MR.
+
+### Metadata
+
+* [x] Metadata must be put in `metadata/<applicationId>.yml`.
+* [x] Metadata must be a valid YAML file.
+* [x] Metadata must use LF as line ending.
+* [x] Don't add summary/description/changelog/images or anything that should be provided in upstream repo.
+* [x] Releases are tagged and auto update is enabled. The tag pattern skips `-rc` and `-debug` tags.
+* [x] There is an issue tracker and contact info of the author: https://github.com/tzii/magic-themer/issues
+* [x] An AuthorName must be added.
+* [x] External repos are added as git submodules instead of srclibs. There are none.
+* [x] Enable Reproducible Builds. `Binaries` and `AllowedAPKSigningKeys` are set. For 0.9.0, `fdroid build` on Linux with JDK 21 matched the published APK, which was built on Windows: https://github.com/tzii/magic-themer/blob/main/docs/FDROID.md
+* [x] Setup abi split if the APK is large. Not needed: about 2 MB, with no native code.
+* [x] Only the latest versions should be kept in the metadata before it's merged.
+* [x] Don't add any disabled versions in the metadata.
+* [x] The `commit` field should be the full hash.
+* [x] Choose exact categories from the list: `Theming`.
+
+**AI disclosure:** I develop this app with the help of AI coding tools, for both code and documentation. I test it on my own HONOR phone, and I'm responsible for the code, its licensing and its maintenance.
+
+### Pipeline
+
+* [ ] All pipelines should pass.
+* [ ] All warnings and errors in the Reports tab should be fixed or explained.
+* [x] F-Droid CI runners are under GitLab's FOSS program, so there's no need for you to pay for any CI time.
+
+---------------------
+
+/label ~"New App"
 ```
 
-### Troubleshooting cross-OS reproducibility (`diffoscope`)
-The local release APKs on Windows were built with **Android Studio JBR (JDK 25)**, while F-Droid's Debian buildserver typically uses **Linux OpenJDK 17 or 21**. If GitLab CI's `fdroid build --verify` reports a `diffoscope` mismatch against `Binaries:`:
-1. **Best fix (keep reproducible builds):** build and sign the official release APK on Linux with JDK 21 (e.g. WSL/Docker) using the same keystore and upload it to the GitHub Release, or pin the exact JDK version in `sudo:` inside the `Builds:` entry if needed.
-2. **Fallback (initial MR):** remove `Binaries:` and `AllowedAPKSigningKeys:` from `metadata/com.tzii.magicthemer.yml` so F-Droid builds from source and signs with its repository key, then re-enable reproducible builds in a follow-up MR once the build environments match.
+## 3. After opening it
 
----
-
-## Option 2 (Alternative): Request for Packaging (`fdroid/rfp`)
-
-If you prefer to start with an automated review issue instead of a direct merge request, open a new issue on <https://gitlab.com/fdroid/rfp/-/issues> using this body:
-
-```markdown
-* [x] The app complies with the [inclusion criteria](https://f-droid.org/docs/Inclusion_Policy/?title=Inclusion_Policy).
-* [x] The app is not already listed in the repo or issue tracker.
-* [x] The app has not already been requested.
-* [x] The upstream app source code repo contains the app metadata _(summary/description/images/changelog/etc)_ in a Fastlane folder structure (`fastlane/metadata/android/`).
-* [x] I am the original app author and support inclusion.
-
-Note: Parts of the codebase were developed with AI coding assistance under full human maintainer review, testing on real hardware, and ongoing ownership. The app has zero `INTERNET` permission, zero ads/tracking, and builds reproducibly.
-
-#### APPLICATION ID: com.tzii.magicthemer
-
-```yaml
-Categories:
-  - Theming
-License: GPL-3.0-only
-AuthorName: tzii
-AuthorWebSite: https://tzii.github.io/
-WebSite: https://tzii.github.io/magic-themer/
-SourceCode: https://github.com/tzii/magic-themer
-IssueTracker: https://github.com/tzii/magic-themer/issues
-Changelog: https://github.com/tzii/magic-themer/blob/HEAD/CHANGELOG.md
-AutoName: Magic Themer
-RepoType: git
-Repo: https://github.com/tzii/magic-themer.git
-```
-
-*(Summary, descriptions, screenshots, icon, and changelogs are provided in `fastlane/metadata/android/en-US/` and `it-IT/`. A full reproducible-build metadata recipe is documented at `docs/FDROID.md`.)*
-```
+1. Watch the `fdroid build` job. Success includes the line `compared built binary to supplied reference binary successfully`. Then tick the two Pipeline boxes.
+2. If it fails on SDK Platform 37 or on the APK comparison, use the fixes in [`docs/FDROID.md`](../FDROID.md#f-droid-build-environment).
+3. If a reviewer turns the app down because of its age, the 6-month mark is 2027-04-07.
+4. If another version is released before the merge, replace the build entry with the new one instead of adding a second.
