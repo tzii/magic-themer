@@ -57,7 +57,7 @@ Do not break these device-verified MagicOS 11 (`MBH-N49`, Android 17 / SDK 37) i
 ## QA Harnesses (`qa/`)
 
 - **Emulator UI suites** (require `emulator-*` serial, debug APK, and `:qa:iconpack:assembleDebug`):
-  - Standalone suites: `qa/smoke_test.py` (empty state, pack load, gallery, assignment persistence, whole-pack vs installed-only export, non-destructive `.hnt` edit/merge, wide dark mode), `qa/missing_apps_test.py`, `qa/discovery_runtime_test.py`, `qa/new_export_test.py`, `qa/update_theme_test.py`, `qa/packaging_runtime_test.py`, `qa/preview_refresh_test.py`, `qa/migration_test.py`, `qa/user_theme_runtime_test.py`.
+  - Standalone suites: `qa/smoke_test.py` (empty state, pack load, gallery, assignment persistence, whole-pack vs installed-only export, non-destructive `.hnt` edit/merge, wide dark mode), `qa/missing_apps_test.py`, `qa/discovery_runtime_test.py`, `qa/new_export_test.py`, `qa/update_theme_test.py`, `qa/packaging_runtime_test.py`, `qa/preview_refresh_test.py`, `qa/migration_test.py`, `qa/user_theme_runtime_test.py`, `qa/ai_share_test.py` (batch AI share round trip through the fixture's stand-in AI app).
   - Continuation suites (must run after a completed `qa/smoke_test.py` session — they fail on a clean app): `qa/fold_export_test.py`, `qa/library_runtime_test.py`, `qa/rotation_test.py`.
   - **UI contract warning:** `qa/ui_driver.py` and the scripts above locate controls via exact visible text / `content-desc` (e.g. `Choose pack`, `Change`, `Save theme`, `Save theme copy`, `Needs icon`, `Customized`, `Whole icon pack`, `Apply whole pack to theme`, `, <package>` in row `content-desc`). Update scripts if renaming these strings.
 - **Offline archive & corpus verification:**

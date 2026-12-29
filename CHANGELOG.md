@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **AI grids split by themselves**: after **Share to AI**, sharing the finished grid back to Magic Themer opens the split view instead of asking for one app.
+- **Share to AI** no longer lists Magic Themer itself.
+
 ## 0.9.1
 
 - **Lighter saving of large themes**: exports now stream with reused buffers. In a 20,000-icon benchmark, total allocations fell from 1,594 MiB to 25 MiB, and the exported `.hnt` file is byte-for-byte the same as before.

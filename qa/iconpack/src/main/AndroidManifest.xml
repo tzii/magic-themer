@@ -16,5 +16,14 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <!-- Stands in for an AI app: takes a shared image and sends a finished 2x2 grid back. -->
+        <activity android:name=".FakeAiActivity" android:exported="true" android:label="QA AI">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+        </activity>
+        <provider android:name=".GridProvider" android:authorities="dev.magicthemer.fixture.grid" android:exported="false" android:grantUriPermissions="true" />
     </application>
 </manifest>

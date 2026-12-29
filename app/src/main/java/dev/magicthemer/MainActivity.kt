@@ -1821,6 +1821,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        adoptChosenAiShare()
         if (pendingPickerName != null && !busy) launchSavePicker()
         else if (initialized && !busy) consumePendingSharedImageIfReady()
     }
@@ -3344,7 +3345,7 @@ class MainActivity : AppCompatActivity() {
         fun rememberBatch(armAutoSlice: Boolean) {
             vm.lastAiBatch = batch
             vm.lastAiShareMode = if (armAutoSlice) AI_SHARE_MODE_BATCH else ""
-            if (armAutoSlice) clearPendingBatchAiShare(clearArmedMode = false)
+            clearPendingBatchAiShare(clearArmedMode = false)
             persist()
             updateAppList()
         }
@@ -3407,10 +3408,10 @@ class MainActivity : AppCompatActivity() {
                             chosenIntent,
                             pendingFlags,
                         ).intentSender
-                        Intent.createChooser(shareIntent, chooserTitle, chooserSender)
+                        Intent.createChooser(shareIntent, chooserTitle, chooserSender).withoutOwnShareTarget()
                     }.getOrElse {
                         clearPendingBatchAiShare(clearArmedMode = false)
-                        Intent.createChooser(shareIntent, chooserTitle)
+                        Intent.createChooser(shareIntent, chooserTitle).withoutOwnShareTarget()
                     }
                     runCatching { startActivity(chooser) }
                         .onFailure {
@@ -4419,7 +4420,7 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     dialogRef?.dismiss()
-                    runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai))) }
+                    runCatching { startActivity(Intent.createChooser(shareIntent, getString(R.string.action_share_to_ai)).withoutOwnShareTarget()) }
                         .onFailure { status.setText(R.string.status_share_unavailable) }
                         .onSuccess { status.setText(R.string.status_ai_prompt_copied_and_shared) }
                 }, LinearLayout.LayoutParams(0, -1, 1f))
@@ -4548,14 +4549,29 @@ class MainActivity : AppCompatActivity() {
     private fun isAllowedExternalContentUri(uri: Uri): Boolean =
         ShareIconActivity.isAllowedExternalContentUri(uri.scheme, uri.authority, "$packageName.fileprovider")
 
+    /** Magic Themer accepts shared images itself, but it isn't an AI app. */
+    private fun Intent.withoutOwnShareTarget(): Intent = putExtra(
+        Intent.EXTRA_EXCLUDE_COMPONENTS,
+        arrayOf(android.content.ComponentName(this@MainActivity, ShareIconActivity::class.java)),
+    )
+
     private fun clearPendingBatchAiShare(clearArmedMode: Boolean) {
-        preferences.edit().putBoolean(AiShareChooserReceiver.KEY_PENDING_AI_BATCH_SHARE, false).apply()
+        preferences.edit().putBoolean(AiShareChooserReceiver.KEY_PENDING_AI_BATCH_SHARE, false)
+            .remove(AiShareChooserReceiver.KEY_AI_BATCH_SHARE_CHOSEN).apply()
         if (clearArmedMode && vm.lastAiShareMode == AI_SHARE_MODE_BATCH) {
             vm.lastAiShareMode = ""
         }
     }
 
+    /** Expect a grid back once the share sheet reported that an AI app was chosen. */
+    private fun adoptChosenAiShare() {
+        if (!preferences.getBoolean(AiShareChooserReceiver.KEY_AI_BATCH_SHARE_CHOSEN, false)) return
+        preferences.edit().remove(AiShareChooserReceiver.KEY_AI_BATCH_SHARE_CHOSEN).apply()
+        if (vm.lastAiBatch != null) vm.lastAiShareMode = AI_SHARE_MODE_BATCH
+    }
+
     private fun consumePendingSharedImageIfReady() {
+        adoptChosenAiShare()
         val multi = vm.pendingSharedImageUris
         if (multi.isNotEmpty()) {
             vm.pendingSharedImageUris = emptyList()
@@ -4566,9 +4582,6 @@ class MainActivity : AppCompatActivity() {
         vm.pendingSharedImageUri = null
         val uri = Uri.parse(raw)
         val batch = vm.lastAiBatch
-        if (batch != null && preferences.getString(AiShareChooserReceiver.KEY_LAST_AI_SHARE_MODE, "") == AI_SHARE_MODE_BATCH) {
-            vm.lastAiShareMode = AI_SHARE_MODE_BATCH
-        }
         if (vm.lastAiShareMode == AI_SHARE_MODE_BATCH && batch != null) {
             val knownCount = batch.packages.count { pkg -> targets().any { it.packageName == pkg } }
             if (knownCount >= 2) {
