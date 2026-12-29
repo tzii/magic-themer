@@ -77,14 +77,12 @@ object ThemeArchive {
             checkPng(icon.png)
         }
         val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
-        val extraInnerCount = (activeFallback?.let { (if (it.maskPng != null) 1 else 0) + (if (it.borderPng != null) 1 else 0) + it.backgroundPngs.size } ?: 0) +
+        val extraInnerCount = (activeFallback?.entries()?.size ?: 0) +
             (dynamicCalendar?.innerEntryCount ?: 0)
         require(icons.size + extraInnerCount <= MAX_ICON_COUNT) { "Total icon module entries exceed $MAX_ICON_COUNT." }
         activeFallback?.let { style ->
             require(style.backgroundPngs.size <= ThemeDynamicAssets.MAX_BACKGROUNDS) { "Too many fallback background icons." }
-            style.maskPng?.let(::checkPng)
-            style.borderPng?.let(::checkPng)
-            style.backgroundPngs.forEach(::checkPng)
+            style.images().values.forEach(::checkPng)
         }
         dynamicCalendar?.let { calendar ->
             if (calendar.usesDaySprites) {
@@ -127,13 +125,7 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             icons.sortedBy { it.packageName }.forEach { icon ->
                 innerMembers["${icon.packageName}.png"] = ThemeZip.Bytes(icon.png)
             }
-            activeFallback?.let { style ->
-                style.maskPng?.let { innerMembers["icon_mask.png"] = ThemeZip.Bytes(it) }
-                style.borderPng?.let { innerMembers["icon_border.png"] = ThemeZip.Bytes(it) }
-                style.backgroundPngs.forEachIndexed { index, png ->
-                    innerMembers["icon_background_$index.png"] = ThemeZip.Bytes(png)
-                }
-            }
+            activeFallback?.entries()?.forEach { (name, bytes) -> innerMembers[name] = ThemeZip.Bytes(bytes) }
             dynamicCalendar?.let { calendar ->
                 innerMembers["dynamic_icons/"] = folder
                 innerMembers["dynamic_icons/com.android.calendar/"] = folder
@@ -211,13 +203,13 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
 
         /**
          * True when another icon of [pngBytes] fits within HONOR's 20,000-entry and size budget,
-         * reserving worst-case headroom for fallback assets (16 backgrounds + mask + border)
-         * and dynamic calendar assets (31 day sprites + 2 directories).
+         * reserving worst-case headroom for fallback assets (16 backgrounds + mask + border +
+         * slider masks) and dynamic calendar assets (31 day sprites + 2 directories).
          */
         fun canAccept(
             pngBytes: Int,
-            reserveCount: Int = ThemeDynamicAssets.MAX_BACKGROUNDS + 35,
-            reserveBytes: Long = (ThemeDynamicAssets.MAX_BACKGROUNDS + 33).toLong() * MAX_ICON_BYTES,
+            reserveCount: Int = ThemeDynamicAssets.RESERVED_ENTRIES,
+            reserveBytes: Long = ThemeDynamicAssets.RESERVED_IMAGES.toLong() * MAX_ICON_BYTES,
         ): Boolean =
             !finished && !closed &&
                 count + 1 + reserveCount <= MAX_ICON_COUNT &&
@@ -239,18 +231,14 @@ ${resolvedBriefInfo?.let { "    <briefInfo>${xmlEscape(it)}</briefInfo>\n" }.orE
             if (finished) return
             require(count in 1..MAX_ICON_COUNT) { "Choose between 1 and $MAX_ICON_COUNT icons." }
             val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
-            val extraInnerCount = (activeFallback?.let { (if (it.maskPng != null) 1 else 0) + (if (it.borderPng != null) 1 else 0) + it.backgroundPngs.size } ?: 0) +
+            val extraInnerCount = (activeFallback?.entries()?.size ?: 0) +
                 (dynamicCalendar?.innerEntryCount ?: 0)
             require(count + extraInnerCount <= MAX_ICON_COUNT) { "Total icon module entries exceed $MAX_ICON_COUNT." }
             val folder = ThemeZip.Bytes(ByteArray(0))
             activeFallback?.let { style ->
                 require(style.backgroundPngs.size <= ThemeDynamicAssets.MAX_BACKGROUNDS) { "Too many fallback background icons." }
-                style.maskPng?.let { checkPng(it); zip.put("icon_mask.png", ThemeZip.Bytes(it)) }
-                style.borderPng?.let { checkPng(it); zip.put("icon_border.png", ThemeZip.Bytes(it)) }
-                style.backgroundPngs.forEachIndexed { index, png ->
-                    checkPng(png)
-                    zip.put("icon_background_$index.png", ThemeZip.Bytes(png))
-                }
+                style.images().values.forEach(::checkPng)
+                style.entries().forEach { (name, bytes) -> zip.put(name, ThemeZip.Bytes(bytes)) }
             }
             dynamicCalendar?.let { calendar ->
                 if (calendar.usesDaySprites) {

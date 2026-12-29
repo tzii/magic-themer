@@ -271,6 +271,36 @@ Verified in `HwResourcesImpl.addIconBackgroundInner`, `HwResourcesImpl.getAllBgI
 - **Themed icons toggle (`ThemedIconUtils`, `CubeResourcesAdapter`):**
   - Controlled by `Settings.Global.themed_icon_enabled == "1"`. When enabled, HONOR Launcher tints monochrome adaptive layers or Cube SVGs; normal icon packs operate with `themed_icon_enabled` off (`"0"` / `"2"`).
 
+### Icon shape: flat PNGs, `icon_mask.png` and `icon_masks/`
+
+Tested on 29 December 2026 on a Magic V5 (`MBH-N49`, `11.0.0.136(C430E5R2P1)`) with two crafted themes whose icons were plain squares, circles, squircles, teardrops and rounded squares. "Live" results were seen on the cover display. Themes made with Magic Themer's own code were then applied on the unfolded inner display.
+
+| Theme contents | Flat `<package>.png` icons | Apps the theme doesn't cover, and `<package>/foreground+background` icons |
+| --- | --- | --- |
+| `icon_mask.png` + `icon_border.png`, **no `icon_masks/`** (live) | Drawn exactly as supplied. A full square stays a full square; nothing is clipped | Clipped by `icon_mask.png` |
+| **With `icon_masks/`** (live) | **Also clipped** by the current level. A teardrop baked into the PNG lost its point | Clipped by the current level |
+
+- **No `icon_mask.png` at all (live, inner display):** apps the theme doesn't cover lose HONOR's usual rounding. Adaptive icons such as Play Store, Gmail and WhatsApp were drawn as sharp-cornered squares. Choosing a shape in Magic Themer always writes a mask.
+- `HwResourcesImpl.getThemeIcon` sends flat icons through `handleRoundCornerAndBg` → `addIconBackgroundInner` → `IconBitmapUtils.composeIcon` (DST_IN) only when `ZipResourcesAdapter.isSupportMultiMask()` finds the folder. So a shape belongs either in the PNGs (no `icon_masks/`) or in the masks (with square, edge-to-edge PNGs), never in both.
+- **Icon rounding slider (live):** HONOR Themes → Me → Customise → Icons → **Icon rounding** is disabled for themes without `icon_masks/` and enabled with it. Its four stops, from square to circle, use `round_2`, `default`, `round_3` and `round_4`; `default` was the initial position. `CubeResourcesAdapter.getRoundLevel()` reads the stop from `cube_round_level_overlay` and falls back to `icon_mask.png`; the launcher's `IconPathUtils.initThemePkgLevel` needs every level named in `icons_config.xml` to exist.
+- **Magic Themer:** a chosen shape is baked into every PNG and into `icon_mask.png`, with an invisible `icon_border.png` and no `icon_masks/`. **Adjustable in HONOR Themes** (rounded square only) writes square PNGs plus the four levels instead. On the inner display, a 7,959-icon teardrop theme showed one clean outline on the home screen, dock and in folders. The adjustable version showed the chosen roundness, and HONOR's slider previewed all four stops (previewed, not applied). Both files came from a development build, before the final fix for thin edge streaks.
+
+### Dark mode and theme icons
+
+**A local icon theme can't have separate light and dark icons on this build.** Tested live on the same phone by switching dark mode with a crafted theme applied through **Customise → Icons**:
+
+| Tried in the theme | Result |
+| --- | --- |
+| `<package>_dark.png`, `<package>_night.png`, and copies under `night/`, `dark/` and `drawable-night/` | Ignored |
+| `<package>/foreground_dark.png`, `background_dark.png`, `monochrome.png` | Ignored; the adaptive pair without a suffix was used in both modes |
+| `<themed_icon_enabled>1</themed_icon_enabled>` in `description.xml` | Ignored; `Settings.Global.themed_icon_enabled` stayed `0` |
+
+- **What dark mode does change (live):** the same artwork is multiplied by `#F5F5F5`. White became 245 and red `(193, 65, 58)` became `(186, 62, 56)`, matching `COLOR_FOR_DARKER_ICON = -657931` in `getDarkerBitmap`.
+- **Why:** `HwResourcesImpl.getThemeIcon` builds its paths from the activity and package name only; no night qualifier reaches the `icons` archive. The night-aware lookups (`getThemeDrawable`, `loadThemedrawable(isNight)`, `loadThemeColor`) belong to per-package module ZIPs. Applying only icons (`m74.applyIcon`, `DiyApplySource`) doesn't install those and always calls `enableThemedIcon(false)`; only a complete theme apply (`ApplyManager.additionalWork`) honours the flag. This module route is **code evidence only**: a complete apply would have replaced the owner's wallpaper and lock screen, so it wasn't run.
+- **HONOR's own "Colour" icon mode** replaces theme art rather than recolouring it. In the editor preview (not applied) themed Gallery and Calculator icons gave way to HONOR's own vectors. `getCubedAppIcon` uses the app's own monochrome vector, then the `CubeRes.hnp` plugin (110 allowed packages), then the original in a circle. A theme can't add to that list.
+- **HONOR's system apps have nothing to recolour:** all 24 launchable `com.hihonor.*` apps under 120 MB, checked with `aapt2`, ship one flat PNG or WebP with no adaptive or monochrome layer. Magic Home, Health and Photos were larger and weren't checked.
+- **Magic Themer:** **HONOR system apps → Light / Dark** redraws the phone's own system icons as a matching set, on the phone, when the theme is saved. No HONOR artwork ships with the app. The result is fixed, and each version has its own theme name because HONOR Themes keeps one theme per name and designer. Switching between them means applying the other theme. Light and Dark sets built on a PC with the app's own code, from 24 system icons pulled from the V5, displayed correctly on the unfolded inner display.
+
 ## 7. Dynamic icons (calendar & clock)
 
 Verified in `HnLauncher6.apk` (`CalenderDynamicUpdater`, `ClockDynamicUpdater`, `DynamicIconDrawer`) and `HwResourcesImpl.getDrawableForDynamic`:

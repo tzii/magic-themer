@@ -98,6 +98,24 @@
     <string name="format_hwt">Compatibility (.hwt)</string>
     <string name="switch_whole_pack">Whole icon pack</string>
     <string name="note_whole_pack">Includes mapped apps that aren\'t installed yet.</string>
+    <string name="shape_label">Icon shape</string>
+    <string name="shape_preview_description">Preview of the theme\'s icons in the chosen shape</string>
+    <string name="shape_pack">Pack default</string>
+    <string name="shape_squircle">Squircle</string>
+    <string name="shape_rounded">Rounded square</string>
+    <string name="shape_circle">Circle</string>
+    <string name="shape_teardrop">Teardrop</string>
+    <string name="shape_roundness">Roundness: %1$d%%</string>
+    <string name="shape_roundness_description">Corner roundness</string>
+    <string name="switch_honor_slider">Adjustable in HONOR Themes</string>
+    <string name="note_honor_slider">Lets you change the corners later with Icon rounding in HONOR Themes. Needs a MagicOS version with that slider (tested on MagicOS 11); without it, icons may look square.</string>
+    <string name="note_shape">Applies to every icon in the theme and to apps it doesn\'t cover.</string>
+    <string name="system_icons_label">HONOR system apps</string>
+    <string name="system_icons_pack">Pack icons</string>
+    <string name="system_icons_light">Light</string>
+    <string name="system_icons_dark">Dark</string>
+    <string name="system_icons_title" translatable="false">%1$s%2$s</string>
+    <string name="note_system_icons">Light and Dark redraw your phone\'s own system icons to match; icons you chose yourself stay. HONOR can\'t switch a theme\'s icons with dark mode, so save one of each and apply the one you want.</string>
     <string name="switch_style_unmatched">Style unmatched apps</string>
     <string name="note_style_unmatched">Includes pack masks, backgrounds, and overlays for unthemed apps.</string>
     <string name="switch_live_calendar">Live calendar icon</string>
@@ -175,6 +193,8 @@
     </plurals>
     <string name="report_fallback_included">pack mask/style included</string>
     <string name="report_fallback_skipped">pack mask/style could not be rendered</string>
+    <string name="report_shape">icon shape applied</string>
+    <string name="report_shape_adjustable">icon shape applied, adjustable in HONOR Themes</string>
     <string name="report_live_calendar_included">live calendar included</string>
     <string name="report_live_calendar_existing_launcher">live calendar background included (existing launcher colors kept)</string>
     <string name="report_live_calendar_skipped">live calendar could not be built</string>
