@@ -131,6 +131,14 @@ class IconShaperTest {
         }
     }
 
+    @Test fun everyShapeCanBeChangedToAnyOther() {
+        for (from in Shape.entries - Shape.PACK) for (to in Shape.entries - Shape.PACK) {
+            val first = IconShaper.shape(square(70f), size, style(from))
+            assertTrue("$from", IconShaper.isTile(first, size))
+            assertTrue("$from to $to", IconShaper.fill(first, size, to).all { it == blue })
+        }
+    }
+
     @Test fun emptyArtworkStaysEmpty() {
         assertTrue(IconShaper.shape(IntArray(size * size), size, style(Shape.CIRCLE)).all { it == 0 })
     }

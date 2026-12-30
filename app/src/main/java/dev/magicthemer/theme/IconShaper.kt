@@ -190,11 +190,27 @@ object IconShaper {
             val error = errors[rays * 9 / 10]
             if (error < bestError) { bestError = error; best = Tile(box, corner) }
         }
-        val tile = best?.takeIf { bestError <= 0.045f } ?: return null
+        val tile = best?.takeIf { bestError <= 0.045f } ?: return teardropTile(pixels, size, box)
         var solid = 0
         for (pixel in pixels) if ((pixel ushr 24) >= SOLID_ALPHA) solid++
         val area = box.width * box.height - (4f - Math.PI.toFloat()) * tile.corner * tile.corner
         return tile.takeIf { solid >= area * 0.93f }
+    }
+
+    /**
+     * A teardrop, such as a theme saved with that shape has. It counts as the circle inside it:
+     * the pointed corner only continues the rim, and so will the corners of its new shape.
+     */
+    private fun teardropTile(pixels: IntArray, size: Int, box: Box): Tile? {
+        val side = max(box.width, box.height)
+        if (box.shortSide < side * 0.97f) return null
+        val style = IconShapeStyle(IconShapeStyle.Shape.TEARDROP)
+        var wrong = 0
+        for (y in 0 until size) for (x in 0 until size) {
+            val inside = coverage(x + 0.5f - box.left, y + 0.5f - box.top, side, style) >= 0.5f
+            if (inside != ((pixels[y * size + x] ushr 24) >= SOLID_ALPHA)) wrong++
+        }
+        return Tile(box, box.shortSide / 2f).takeIf { wrong <= side * side * 0.02f }
     }
 
     private fun extendTile(pixels: IntArray, size: Int, tile: Tile, shape: IconShapeStyle.Shape): IntArray {

@@ -275,6 +275,18 @@ class ThemeEditorTest {
         assertTrue("com.example.other/foreground.png" in inner && "com.example.other/background.png" in inner)
     }
 
+    @Test fun iconStoredOnlyInAFolderGetsATopLevelCopyWhenItsPairGoes() {
+        val name = "com.example.second"
+        val document = ThemeEditor.open(theme(iconEntries = assets + mapOf("$name/foreground.png" to png, "$name/background.png" to png)))
+        val output = ByteArrayOutputStream()
+        ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo, mapOf(name to replacementPng), supersedeAdaptive = setOf(name))
+        ThemeEditor.close(document)
+        val inner = unzip(unzip(output.toByteArray()).getValue("icons"))
+        assertFalse("$name/foreground.png" in inner)
+        assertArrayEquals(replacementPng, inner["$name.png"])
+        assertArrayEquals(replacementPng, inner["res/drawable/$name.png"])
+    }
+
     @Test fun sliderMasksFitUpToTheEntryLimitAndFailClearlyBeyondIt() {
         val style = ThemeFallbackStyle(maskPng = png, borderPng = png, levelMasks = IconShaper.honorLevels(24).associate { it.first to png }, replacesLevelMasks = true)
         assertEquals(8, style.entries().size)

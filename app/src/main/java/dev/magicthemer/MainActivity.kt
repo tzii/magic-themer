@@ -345,6 +345,9 @@ class MainActivity : AppCompatActivity() {
             wallpaperFile = preferences.getString("wallpaperFile", null)?.takeIf(::isPrivateName)
             wallpaperLabel = preferences.getString("wallpaperLabel", "").orEmpty()
             vm.pendingCustomIconPackage = savedInstanceState?.getString("pendingCustomIconPackage") ?: preferences.getString("pendingCustomIconPackage", null)
+            // A share that was still waiting for an export when Android closed the app.
+            vm.pendingSharedImageUri = savedInstanceState?.getString("pendingSharedImageUri")
+            vm.pendingSharedImageUris = savedInstanceState?.getStringArrayList("pendingSharedImageUris").orEmpty()
             vm.lastAiTargetPackage = savedInstanceState?.getString("lastAiTargetPackage") ?: preferences.getString("lastAiTargetPackage", null)
             vm.lastAiShareMode = savedInstanceState?.getString("lastAiShareMode") ?: preferences.getString("lastAiShareMode", "").orEmpty()
             vm.lastAiBatch = readAiBatch(savedInstanceState?.getString("lastAiBatch") ?: preferences.getString("lastAiBatch", null))
@@ -802,7 +805,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** [key]'s thumbnail with the theme's icon shape. */
-    private fun shapedKey(key: String): String = if (iconShape.isActive) "shape:${iconShape.serialize()}:$key" else key
+    private fun shapedKey(key: String): String = when {
+        iconShape.isActive -> "shape:${iconShape.serialize()}:$key"
+        document?.hasLevelMasks == true -> "slider:${document?.sourceFile?.name}:$key"
+        else -> key
+    }
 
     private fun initialize(sourceName: String?, selectedPackage: String?, appliedPackage: String?) {
         val interrupted = when (preferences.getString(RUNNING_TASK, null)) {
@@ -1763,15 +1770,14 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             val missingArtwork = HashSet<String>()
+            // Which packages really got a new icon, for the export history.
+            val stored = HashSet<String>()
             var missing = 0; var omittedForBudget = 0; var bytes = 0L; var addedNew = 0
             val reserveEntries = ThemeDynamicAssets.RESERVED_ENTRIES
             val editReserveBytes = ThemeDynamicAssets.RESERVED_IMAGES.toLong() * ThemeArchive.MAX_ICON_BYTES
             // HONOR clips every flat icon in an opened theme that has slider masks, so new icons must fill the square.
             val fillsSliderMasks = source?.hasLevelMasks == true && !shape.isActive
-            val sliderMask = if (!fillsSliderMasks) null else ThemeEditor.readInnerEntry(source!!, "${ThemeFallbackStyle.LEVEL_FOLDER}default.png")
-                ?.let { decodeThemePngBytes(it, ThemePreviewRenderer.SOURCE_ICON_SIZE) }?.let { mask ->
-                    IntArray(mask.width * mask.height).also { mask.getPixels(it, 0, mask.width, 0, 0, mask.width, mask.height); mask.recycle() }
-                }
+            val sliderMask = if (fillsSliderMasks) levelMask(source!!, ThemePreviewRenderer.SOURCE_ICON_SIZE) else null
             fun clippedLikePhone(small: Bitmap): Bitmap = if (sliderMask == null) small else editPixels(small) { pixels, _ -> IconShaper.clip(pixels, sliderMask) }
             // With HONOR's slider the exported art is square, so previews get the cut the phone will add.
             fun previewBitmap(png: ByteArray, rendered: Bitmap?): Bitmap? {
@@ -1784,6 +1790,7 @@ class MainActivity : AppCompatActivity() {
                 if (streamedIcons != null) {
                     if (streamedIcons.canAccept(png.size)) {
                         streamedIcons.addIcon(pkg, png)
+                        stored += pkg
                         bytes += png.size
                         if (pkg in previewWanted) {
                             previewBitmap(png, renderedBitmap)?.let { previewIcons[pkg] = it }
@@ -1797,6 +1804,7 @@ class MainActivity : AppCompatActivity() {
                     // Redrawing an icon the theme already has adds no entry.
                     if (bytes + png.size + editReserveBytes <= ThemeArchive.MAX_TOTAL_ICON_BYTES && (!isNew || projectedEntries <= ThemeArchive.MAX_ICON_COUNT)) {
                         replacements!!.add(pkg, png)
+                        stored += pkg
                         if (isNew) addedNew++
                         bytes += png.size
                         if (pkg in previewWanted) {
@@ -1831,6 +1839,11 @@ class MainActivity : AppCompatActivity() {
                 val bitmap = vmRef.repository.render(candidate.data, candidate.mapping, ICON_SIZE)
                 return (bitmap != null && addRendered(candidate.packageName, bitmap, candidate.artworkKey)).also { if (!it) missingArtwork += candidate.artworkKey }
             }
+            /** Redraws an icon the opened theme already has in the new shape. */
+            fun addKeptIcon(pkg: String): Boolean {
+                val bitmap = ThemeEditor.readIcon(source!!, pkg)?.let { decodeThemePngBytes(it, ICON_SIZE) }
+                return (bitmap != null && addRendered(pkg, bitmap)).also { stored -= pkg }
+            }
             val output = File.createTempFile("export-", ".$format", workDir)
             try {
                 candidates.forEachIndexed { index, candidate ->
@@ -1842,10 +1855,7 @@ class MainActivity : AppCompatActivity() {
                             val added = bitmap != null && addRendered(candidate.packageName, bitmap)
                             if (!added && (candidate.pack == null || !addPackIcon(candidate.pack))) missing++
                         }
-                        is RenderCandidate.KeptIcon -> {
-                            val bitmap = ThemeEditor.readIcon(source!!, candidate.packageName)?.let { decodeThemePngBytes(it, ICON_SIZE) }
-                            if (bitmap == null || !addRendered(candidate.packageName, bitmap)) missing++
-                        }
+                        is RenderCandidate.KeptIcon -> if (!addKeptIcon(candidate.packageName)) missing++
                         is RenderCandidate.CustomImage -> {
                             val pngFile = File(vmRef.customIconsDir, candidate.fileName)
                             val png = if (isPrivateName(candidate.fileName) && pngFile.isFile) runCatching { pngFile.readBytes() }.getOrNull() else null
@@ -1859,6 +1869,8 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    // When the new artwork can't be used, the old icon stays and needs the new shape as well.
+                    if (shape.isActive && candidate !is RenderCandidate.KeptIcon && candidate.packageName in keptEntries && candidate.packageName !in stored) addKeptIcon(candidate.packageName)
                     if (index % 20 == 0) vmRef.postStatus(appCtx.getString(R.string.status_rendering_icons, index + 1, candidates.size))
                 }
                 val writtenIcons = streamedIcons?.count ?: replacements!!.size
@@ -1915,9 +1927,9 @@ class MainActivity : AppCompatActivity() {
                     vmRef.preferences.edit().putString("exportVersion:$title", version).apply()
                 }
                 val overwrittenByPack = if (source != null && base != null && !replaceAll) {
-                    ThemeMappingSelector.select(base.mappings, exportApps, includeAll).mapTo(hashSetOf()) { it.packageName }
+                    ThemeMappingSelector.select(base.mappings, exportApps, includeAll).mapNotNullTo(hashSetOf()) { mapping -> mapping.packageName.takeIf(stored::contains) }
                 } else emptySet()
-                val finalCustomized = (priorCustomizations - removed - overwrittenByPack) + assignments.keys
+                val finalCustomized = (priorCustomizations - removed - overwrittenByPack) + assignments.keys.filter(stored::contains)
                 val ownHash = runCatching {
                     val (archiveSha, iconsSha) = ThemeExportHistory.hashExport(output)
                     // A byte-identical copy of someone else's theme doesn't make the original ours to replace.
@@ -2456,6 +2468,13 @@ class MainActivity : AppCompatActivity() {
             "original" -> if (parts.size >= 2) originalAppIcon(parts[1], size)
                 ?: runCatching { drawIcon(packageManager.getApplicationIcon(parts[1]), size) }.getOrNull() else null
             "system" -> if (parts.size == 3) renderSystemIcon(packageManager, parts[2], SystemIconStyle.parse(parts[1]), size) else null
+            // HONOR clips this opened theme's square icons itself; show them the way the phone will.
+            "slider" -> if (parts.size == 3) renderThumbnail(parts[2], size)?.let { plain ->
+                val mask = document?.takeIf { it.sourceFile.name == parts[1] }?.let { source -> levelMask(source, size) }
+                if (mask == null) plain else editPixels(plain) { pixels, side ->
+                    IconShaper.clip(if (parts[2].startsWith("theme:")) pixels else IconShaper.fill(pixels, side), mask)
+                }
+            } else null
             "shape" -> if (parts.size == 3) IconShapeStyle.parse(parts[1]).let { style ->
                 renderThumbnail(parts[2], size)?.let { plain -> editPixels(plain) { pixels, side -> IconShaper.shape(pixels, side, style) } }
             } else null
@@ -5123,7 +5142,7 @@ class MainActivity : AppCompatActivity() {
         themeWorkDir.listFiles()?.filter { file -> file.isFile && file.lastModified() in 1 until cutoff && file.absoluteFile !in keep && (
             isImportName(file.name) || isExportName(file.name) ||
                 (file.name.endsWith(".zip") && listOf("theme-icons-", "theme-edited-", "theme-export-icons-", "theme-export-launcher-", "theme-edited-launcher-").any { prefix -> file.name.startsWith(prefix) }) ||
-                (file.name.startsWith("theme-zip-payload-") && file.name.endsWith(".tmp"))
+                (file.name.startsWith("theme-zip-payload-") && file.name.endsWith(".tmp")) || file.name.startsWith(SpooledIcons.FILE_PREFIX)
             ) }?.forEach { it.delete() }
     }
 
@@ -5382,6 +5401,8 @@ class MainActivity : AppCompatActivity() {
         outState.putString("pendingExport", pendingExport); outState.putString("pendingReport", pendingReport)
         outState.putString("pendingPickerName", pendingPickerName)
         outState.putString("pendingCustomIconPackage", vm.pendingCustomIconPackage)
+        outState.putString("pendingSharedImageUri", vm.pendingSharedImageUri)
+        outState.putStringArrayList("pendingSharedImageUris", ArrayList(vm.pendingSharedImageUris))
         outState.putString("lastAiTargetPackage", vm.lastAiTargetPackage)
         outState.putString("lastAiShareMode", vm.lastAiShareMode)
         outState.putString("lastAiBatch", formatAiBatch(vm.lastAiBatch))
@@ -5459,6 +5480,12 @@ class MainActivity : AppCompatActivity() {
             originalAppIcon(packageManager, packageName, size)?.let { original ->
                 if (style == SystemIconStyle.PACK) original
                 else editPixels(original) { pixels, side -> SystemIconRecolor.recolor(pixels, side, dark = style == SystemIconStyle.DARK) }
+            }
+
+        /** The mask at the first position of HONOR's rounding slider in an opened theme, or null without one. */
+        private fun levelMask(source: ThemeDocument, size: Int): IntArray? =
+            ThemeEditor.readInnerEntry(source, "${ThemeFallbackStyle.LEVEL_FOLDER}default.png")?.let { decodeThemePngBytes(it, size) }?.let { mask ->
+                IntArray(size * size).also { mask.getPixels(it, 0, size, 0, 0, size, size); mask.recycle() }
             }
 
         /** A new bitmap with [square]'s pixels changed by [edit]; [square] is recycled. */

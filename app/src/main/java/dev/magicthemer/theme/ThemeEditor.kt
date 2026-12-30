@@ -435,6 +435,14 @@ object ThemeEditor {
                 changes["$name.png"] = ThemeZip.Lazy { replacements.getValue(name) }
                 writtenCount++
             }
+            // HONOR looks for a flat icon at the top level, so one only stored deeper can't stand in for the removed pair.
+            supersedeAdaptive.filter { name ->
+                name in handled && "$name.png" !in existingNames && ("$name/foreground.png" in existingNames || "$name/background.png" in existingNames)
+            }.forEach { name ->
+                budget.add(replacements.getValue(name).size.toLong())
+                changes["$name.png"] = ThemeZip.Lazy { replacements.getValue(name) }
+                writtenCount++
+            }
             if (dynamicCalendar != null) {
                 for (dir in listOf("dynamic_icons/", "dynamic_icons/com.android.calendar/")) {
                     if (dir !in existingNames) {

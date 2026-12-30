@@ -215,9 +215,10 @@ def main():
     ui.tap(ui.await_text(PACK, contains=True))
     ui.await_text("7 icons ready to browse.")
     ui.tap(ui.await_text("Apps"))
-    ui.edit(ui.await_text("Search apps or packages"), "com.android.settings")
-    ui.tap(ui.await_app("com.android.settings"))
-    ui.tap(ui.await_text("Alternative tile", contains=True))
+    for app, search in (("com.android.settings", "Search apps or packages"), ("com.android.vending", "com.android.settings")):
+        ui.edit(ui.await_text(search), app)
+        ui.tap(ui.await_app(app))
+        ui.tap(ui.await_text("Alternative tile", contains=True))
     ui.tap(ui.await_text("Theme"))
     retitle(ui, "QA Chosen")
     _, chosen, _, _ = export(ui, "QA Chosen")
@@ -232,6 +233,21 @@ def main():
     assert kept_choice[settings] == chosen[settings], "Dark replaced the user's own icon"
     assert len(kept_choice) > len(chosen), "Dark covered no other system app"
     print("PASS chosen icon kept", flush=True)
+
+    # The pack's Play Store icon is missing on purpose, so the theme's own one stays and must still take the new shape.
+    ui.open_theme_file()
+    ui.open_fixture("QA Chosen.hnt", "Documents")
+    ui.await_text("Save theme copy", timeout=45)
+    ui.tap(ui.await_text("Theme"))
+    ui.tap(reveal_on_theme(ui, "Apply whole pack to theme"))
+    pick(ui, "Rounded square")
+    ui.tap(reveal_on_theme(ui, "Adjustable in HONOR Themes"))
+    retitle(ui, "QA Merged Adjust")
+    _, merged, _, _ = export(ui, "QA Merged Adjust", "Save theme copy")
+    assert "com.android.vending.png" in merged and "icon_masks/default.png" in merged
+    for name, data in package_icons(merged).items():
+        assert alpha(data).getextrema() == (255, 255), f"{name} kept its old shape under HONOR's masks"
+    print("PASS merged pack with a missing icon", flush=True)
 
     ui.new_theme()
     ui.choose_pack()

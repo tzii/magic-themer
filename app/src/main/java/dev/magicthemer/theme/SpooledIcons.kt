@@ -8,11 +8,14 @@ import java.io.RandomAccessFile
  * a new shape redraws every icon, up to 220 MiB of PNGs. Values are read when asked for,
  * so callers should walk [keys] rather than copy the map.
  */
-class SpooledIcons(directory: File?) : AbstractMap<String, ByteArray>(), AutoCloseable {
+class SpooledIcons(private val directory: File?) : AbstractMap<String, ByteArray>(), AutoCloseable {
     private class Slot(val offset: Long, val length: Int)
 
-    private val file = File.createTempFile("theme-replacements-", ".bin", directory)
-    private val store = RandomAccessFile(file, "rw")
+    private var file: File? = null
+    private var opened: RandomAccessFile? = null
+    /** Created with the first icon, so an edit without new icons leaves no file behind. */
+    private val store: RandomAccessFile
+        get() = opened ?: File.createTempFile(FILE_PREFIX, ".bin", directory).let { created -> file = created; RandomAccessFile(created, "rw").also { opened = it } }
     private val slots = LinkedHashMap<String, Slot>()
 
     fun add(name: String, png: ByteArray) {
@@ -39,6 +42,10 @@ class SpooledIcons(directory: File?) : AbstractMap<String, ByteArray>(), AutoClo
     }
 
     override fun close() {
-        try { store.close() } finally { file.delete() }
+        try { opened?.close() } finally { file?.delete() }
+    }
+
+    companion object {
+        const val FILE_PREFIX = "theme-replacements-"
     }
 }
