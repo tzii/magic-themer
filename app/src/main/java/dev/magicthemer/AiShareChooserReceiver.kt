@@ -26,7 +26,7 @@ class AiShareChooserReceiver : BroadcastReceiver() {
             return
         }
         prefs.edit()
-            .putString(KEY_LAST_AI_SHARE_MODE, AI_SHARE_MODE_BATCH)
+            .putBoolean(KEY_AI_BATCH_SHARE_CHOSEN, true)
             .putBoolean(KEY_PENDING_AI_BATCH_SHARE, false)
             .apply()
     }
@@ -34,7 +34,8 @@ class AiShareChooserReceiver : BroadcastReceiver() {
     companion object {
         const val PREFS_NAME = "builder"
         const val KEY_LAST_AI_BATCH = "lastAiBatch"
-        const val KEY_LAST_AI_SHARE_MODE = "lastAiShareMode"
+        /** Written only here, so the activity's own saves behind the share sheet can't undo it. */
+        const val KEY_AI_BATCH_SHARE_CHOSEN = "aiBatchShareChosen"
         const val KEY_PENDING_AI_BATCH_SHARE = "pendingAiBatchShare"
         const val AI_SHARE_MODE_BATCH = "batch"
     }
