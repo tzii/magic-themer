@@ -36,9 +36,9 @@ Limits: the Linux machine was arm64 and ran AGP's x86-64 `aapt2` 9.5.3 through Q
 | Version | Commit | Unsigned size | Unsigned SHA-256 |
 | --- | --- | --- | --- |
 | 0.9.0 (12) | `6fcfc63` | 2,115,234 | `8bffda01f4238af07b14bbfdfce97ea534df08789794aad96c4ec964297d54d1` |
-| 0.9.1 (13) | `4646154` (release branch, before the tag) | 2,101,122 | `1236b73feb1586bb7c80fb6aa89f37f1ec48da533c1ee49cbf36166cede8bb9a` |
+| 0.9.1 (13) | `4646154` (same app source as the tag, `514f125`) | 2,101,122 | `1236b73feb1586bb7c80fb6aa89f37f1ec48da533c1ee49cbf36166cede8bb9a` |
 
-The published, signed `v0.9.0` APK has SHA-256 `ff6f40952aab5dc240da0317fc7b812723cef284cab9a5cf1d93b5270e9c293c`.
+The published, signed `v0.9.0` APK has SHA-256 `ff6f40952aab5dc240da0317fc7b812723cef284cab9a5cf1d93b5270e9c293c`. The published, signed `v0.9.1` APK has SHA-256 `bda8bc38898def6f20bd20d49eba50547767084eb72cc9e63cb8a4e37245544c`.
 
 ### Check a signed APK before publishing it
 
