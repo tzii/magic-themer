@@ -86,6 +86,15 @@ object IconShaper {
         }
     }
 
+    /** [pixels] clipped by an `icon_mask.png` of the same size: its opaque parts stay. */
+    fun clip(pixels: IntArray, mask: IntArray): IntArray {
+        require(pixels.size == mask.size) { "Mask and icon sizes differ." }
+        return IntArray(pixels.size) { index ->
+            val alpha = (pixels[index] ushr 24) * (mask[index] ushr 24) / 255
+            if (alpha == 0) 0 else (alpha shl 24) or (pixels[index] and 0xFFFFFF)
+        }
+    }
+
     /** One theme cuts thousands of icons to the same shape, so its outline is worked out once. */
     private class Cut(val size: Int, val style: IconShapeStyle, val coverage: FloatArray)
     @Volatile private var lastCut: Cut? = null

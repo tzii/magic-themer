@@ -1,5 +1,7 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -233,6 +235,80 @@ class ThemeEditorTest {
         assertFalse("icon_masks/round_9.png" in adjustable)
         levels.keys.forEach { assertArrayEquals(replacementPng, adjustable["icon_masks/$it.png"]) }
         assertEquals(IconShaper.HONOR_LEVELS_CONFIG, adjustable.getValue("icon_masks/icons_config.xml").decodeToString())
+    }
+
+    @Test fun knowsWhetherHonorClipsAnOpenedThemesIcons() {
+        val plain = ThemeEditor.open(theme())
+        assertFalse(plain.hasLevelMasks)
+        ThemeEditor.close(plain)
+        val adjustable = ThemeEditor.open(theme(iconEntries = assets + ("icon_masks/default.png" to png)))
+        assertTrue(adjustable.hasLevelMasks)
+        ThemeEditor.close(adjustable)
+    }
+
+    @Test fun redrawnCalendarKeepsWeekdayLabelsAndAddsNothing() {
+        val calendar = "dynamic_icons/com.android.calendar/"
+        val old = linkedMapOf("${calendar}calendar1.png" to png, "${calendar}day1_en.png" to png, "${calendar}ic_calendar_background.png" to png)
+        val document = ThemeEditor.open(theme(iconEntries = assets + old))
+        val output = ByteArrayOutputStream()
+        ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo, emptyMap(),
+            redrawnEntries = mapOf("${calendar}calendar1.png" to replacementPng, "${calendar}calendar2.png" to replacementPng))
+        ThemeEditor.close(document)
+        val inner = unzip(unzip(output.toByteArray()).getValue("icons"))
+        assertArrayEquals(replacementPng, inner["${calendar}calendar1.png"])
+        assertArrayEquals(png, inner["${calendar}day1_en.png"])
+        assertArrayEquals(png, inner["${calendar}ic_calendar_background.png"])
+        assertFalse("${calendar}calendar2.png" in inner)
+    }
+
+    @Test fun replacedIconIsNotHiddenByItsAdaptivePair() {
+        val pairs = listOf("com.example.first", "com.example.other").flatMap { listOf("$it/foreground.png" to png, "$it/background.png" to png) }
+        val document = ThemeEditor.open(theme(iconEntries = assets + pairs))
+        val output = ByteArrayOutputStream()
+        ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo, mapOf("com.example.first" to replacementPng),
+            supersedeAdaptive = setOf("com.example.first", "com.example.other"))
+        ThemeEditor.close(document)
+        val inner = unzip(unzip(output.toByteArray()).getValue("icons"))
+        assertArrayEquals(replacementPng, inner["com.example.first.png"])
+        assertFalse("com.example.first/foreground.png" in inner || "com.example.first/background.png" in inner)
+        // The other app got no new icon, so its pair is all it has.
+        assertTrue("com.example.other/foreground.png" in inner && "com.example.other/background.png" in inner)
+    }
+
+    @Test fun sliderMasksFitUpToTheEntryLimitAndFailClearlyBeyondIt() {
+        val style = ThemeFallbackStyle(maskPng = png, borderPng = png, levelMasks = IconShaper.honorLevels(24).associate { it.first to png }, replacesLevelMasks = true)
+        assertEquals(8, style.entries().size)
+        fun reshape(icons: Int): Int {
+            val names = (1..icons).map { "com.example.app$it" }
+            val document = ThemeEditor.open(theme(iconEntries = names.associate { "$it.png" to png }))
+            return try {
+                SpooledIcons(folder.root).use { spool ->
+                    names.forEach { spool.add(it, replacementPng) }
+                    val output = ByteArrayOutputStream()
+                    ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo, spool, fallbackStyle = style)
+                    val inner = unzip(unzip(output.toByteArray()).getValue("icons"))
+                    names.forEach { assertArrayEquals(replacementPng, inner["$it.png"]) }
+                    inner.size
+                }
+            } finally { ThemeEditor.close(document) }
+        }
+        assertEquals(20_000, reshape(19_992))
+        try { reshape(19_993); fail("Expected too many entries") } catch (failure: NoticeException) {
+            assertEquals(Notice.Kind.THEME_ICON_LIMIT, failure.notice.kind)
+        }
+    }
+
+    @Test fun spooledIconsReadBackAndCleanUp() {
+        val directory = folder.newFolder()
+        val spool = SpooledIcons(directory)
+        spool.add("com.example.a", png); spool.add("com.example.b", replacementPng); spool.add("com.example.a", replacementPng)
+        assertEquals(setOf("com.example.a", "com.example.b"), spool.keys)
+        assertEquals(2, spool.size)
+        assertArrayEquals(replacementPng, spool["com.example.a"])
+        assertNull(spool["com.example.c"])
+        spool.forEach { (_, bytes) -> assertArrayEquals(replacementPng, bytes) }
+        spool.close()
+        assertEquals(0, directory.list()!!.size)
     }
 
     @Test fun replacesAllAliasesAndWarnsAboutAmbiguousPackagePaths() {
