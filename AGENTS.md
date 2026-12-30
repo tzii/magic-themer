@@ -52,12 +52,14 @@ Do not break these device-verified MagicOS 11 (`MBH-N49`, Android 17 / SDK 37) i
 6. **Fallback styling & live calendar (`ThemeDynamicAssets`):**
    - `icon_mask.png` uses DST_IN (opaque keeps, transparent clips — inverse of ADW/Nova DST_OUT `<iconmask>`).
    - `icon_border.png` **must** be present (non-blank; use `minimalInvisibleBorderPixels` if pack lacks `<iconupon>`) or `HwResourcesImpl.getAllBgImage()` silently ignores `icon_background_*.png`.
+   - **Icon shape:** without `icon_masks/`, HONOR draws flat `<package>.png` icons exactly as supplied, so `IconShaper` bakes the shape into every PNG and `icon_mask.png`. With `icon_masks/` (enables HONOR Themes' **Icon rounding** slider) HONOR also clips flat icons, so those PNGs **must** be square and opaque, and all four levels in `icons_config.xml` must exist. Never combine baked shapes with `icon_masks/`.
+   - **Dark mode:** theme icons have no night variant on MagicOS 11 (`docs/RESEARCH.md` §6). Never claim that light/dark system icons switch automatically.
    - Live calendar prefers the pack's exact 31 sprites (`dynamic_icons/com.android.calendar/calendar1.png`..`calendar31.png`) without `ic_calendar_background.png`/`calendar_background.png` so HONOR's `DynamicIconDrawer` renders authentic artwork with zero text collision. Packs with fewer than 31 valid day drawables fall back to reconstructed `ic_calendar_background.png` + `calendar_background.png` plus a minimal `com.hihonor.android.launcher` color module.
 
 ## QA Harnesses (`qa/`)
 
 - **Emulator UI suites** (require `emulator-*` serial, debug APK, and `:qa:iconpack:assembleDebug`):
-  - Standalone suites: `qa/smoke_test.py` (empty state, pack load, gallery, assignment persistence, whole-pack vs installed-only export, non-destructive `.hnt` edit/merge, wide dark mode), `qa/missing_apps_test.py`, `qa/discovery_runtime_test.py`, `qa/new_export_test.py`, `qa/update_theme_test.py`, `qa/packaging_runtime_test.py`, `qa/preview_refresh_test.py`, `qa/migration_test.py`, `qa/user_theme_runtime_test.py`.
+  - Standalone suites: `qa/smoke_test.py` (empty state, pack load, gallery, assignment persistence, whole-pack vs installed-only export, non-destructive `.hnt` edit/merge, wide dark mode), `qa/missing_apps_test.py`, `qa/discovery_runtime_test.py`, `qa/new_export_test.py`, `qa/update_theme_test.py`, `qa/packaging_runtime_test.py`, `qa/preview_refresh_test.py`, `qa/migration_test.py`, `qa/user_theme_runtime_test.py`, `qa/icon_style_test.py` (shapes, HONOR rounding levels, light/dark system icons; needs Pillow).
   - Continuation suites (must run after a completed `qa/smoke_test.py` session — they fail on a clean app): `qa/fold_export_test.py`, `qa/library_runtime_test.py`, `qa/rotation_test.py`.
   - **UI contract warning:** `qa/ui_driver.py` and the scripts above locate controls via exact visible text / `content-desc` (e.g. `Choose pack`, `Change`, `Save theme`, `Save theme copy`, `Needs icon`, `Customized`, `Whole icon pack`, `Apply whole pack to theme`, `, <package>` in row `content-desc`). Update scripts if renaming these strings.
 - **Offline archive & corpus verification:**

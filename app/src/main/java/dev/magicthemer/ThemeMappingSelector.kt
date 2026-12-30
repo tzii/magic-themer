@@ -11,6 +11,8 @@ data class ApplicationTarget(
     val resourcePackage: String? = null,
     /** Kinds Android reports for the app: declared category, games, media players. */
     val categories: Set<AppCategory> = emptySet(),
+    /** Preinstalled with the phone, updated since or not. */
+    val systemApp: Boolean = false,
 ) {
     /**
      * HONOR's `HwThemeManagerImpl.updateIconCache()` skips two classes of apps:

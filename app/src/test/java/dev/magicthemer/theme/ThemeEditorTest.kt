@@ -213,6 +213,28 @@ class ThemeEditorTest {
         ThemeEditor.close(withOldBgs)
     }
 
+    @Test fun newShapeReplacesOldRoundnessLevelsButOtherEditsKeepThem() {
+        val old = linkedMapOf("icon_masks/default.png" to png, "icon_masks/round_9.png" to png, "icon_masks/icons_config.xml" to "<old/>".toByteArray())
+        fun innerAfter(style: ThemeFallbackStyle?): Map<String, ByteArray> {
+            val document = ThemeEditor.open(theme(iconEntries = assets + old))
+            val output = ByteArrayOutputStream()
+            ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo,
+                mapOf("com.example.first" to replacementPng), fallbackStyle = style)
+            ThemeEditor.close(document)
+            return unzip(unzip(output.toByteArray()).getValue("icons"))
+        }
+        val untouched = innerAfter(null)
+        old.forEach { (name, bytes) -> assertArrayEquals(bytes, untouched[name]) }
+        val baked = innerAfter(ThemeFallbackStyle(maskPng = replacementPng, borderPng = png, replacesLevelMasks = true))
+        assertTrue(baked.keys.none { it.startsWith("icon_masks/") })
+        assertArrayEquals(replacementPng, baked["icon_mask.png"])
+        val levels = IconShaper.honorLevels(10).associate { it.first to replacementPng }
+        val adjustable = innerAfter(ThemeFallbackStyle(maskPng = replacementPng, borderPng = png, levelMasks = levels, replacesLevelMasks = true))
+        assertFalse("icon_masks/round_9.png" in adjustable)
+        levels.keys.forEach { assertArrayEquals(replacementPng, adjustable["icon_masks/$it.png"]) }
+        assertEquals(IconShaper.HONOR_LEVELS_CONFIG, adjustable.getValue("icon_masks/icons_config.xml").decodeToString())
+    }
+
     @Test fun replacesAllAliasesAndWarnsAboutAmbiguousPackagePaths() {
         val aliases = LinkedHashMap(assets).apply { put("res/other/com.example.first.png", png) }
         val document = ThemeEditor.open(theme(iconEntries = aliases))

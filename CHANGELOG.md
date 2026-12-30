@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Icon shape**: give every icon in a theme the same outline (squircle, rounded square, circle or teardrop) with a live preview. Rounded squares have an adjustable roundness. Tiles are extended to fill the new shape and free-standing glyphs get a plain tile, so no second edge shows. The shape also applies to apps the theme doesn't cover, and to opened themes.
+- **Adjustable in HONOR Themes**: optionally export rounded squares so HONOR Themes' own **Icon rounding** slider can change the corners later. Tested on a Magic V5 with MagicOS 11.
+- **Light and dark HONOR system apps**: redraw the phone's own system icons as a matching light or dark set. MagicOS can't switch a theme's icons with dark mode, so each version is saved as its own theme.
+
 ## 0.9.1
 
 - **Lighter saving of large themes**: exports now stream with reused buffers. In a 20,000-icon benchmark, total allocations fell from 1,594 MiB to 25 MiB, and the exported `.hnt` file is byte-for-byte the same as before.

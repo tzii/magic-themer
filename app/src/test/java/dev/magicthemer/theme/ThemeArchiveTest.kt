@@ -276,6 +276,22 @@ class ThemeArchiveTest {
         }
     }
 
+    @Test fun honorRoundnessLevelsAreWrittenWithTheirConfiguration() {
+        val levels = IconShaper.honorLevels(24).mapIndexed { index, (name, _) -> name to png + byteArrayOf(index.toByte()) }.toMap()
+        val output = ByteArrayOutputStream()
+        ThemeArchive.write(
+            output, "Levels", "Pack", listOf(ThemeIcon("com.example.app", png)), "hnt", modifiedMillis = null,
+            fallbackStyle = ThemeFallbackStyle(maskPng = png, borderPng = png, levelMasks = levels),
+        )
+        val inner = unzip(unzip(output.toByteArray()).getValue("icons"))
+        levels.forEach { (name, bytes) -> assertArrayEquals(bytes, inner["icon_masks/$name.png"]) }
+        assertEquals(IconShaper.HONOR_LEVELS_CONFIG, inner.getValue("icon_masks/icons_config.xml").decodeToString())
+        val order = inner.keys.toList()
+        assertTrue(order.indexOf("icon_masks/") in 0 until order.indexOf("icon_masks/default.png"))
+        // Without levels HONOR Themes must not see the folder at all.
+        assertTrue(unzip(unzip(export()).getValue("icons")).keys.none { it.startsWith("icon_masks/") })
+    }
+
     @Test fun streamedExportMatchesBufferedExportByteForByte() {
         val cache = folder.newFolder("stream-cache")
         val maskPng = png + byteArrayOf(1)
