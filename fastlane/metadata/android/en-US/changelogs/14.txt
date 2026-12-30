@@ -1,0 +1,4 @@
+- Icon shape: give every icon the same outline (squircle, rounded square, circle or teardrop), with adjustable roundness and a live preview.
+- Optional support for the Icon rounding slider in HONOR Themes.
+- Light and dark sets of HONOR's own system icons, each saved as its own theme.
+- AI grids shared back to the app now split into icons by themselves.
