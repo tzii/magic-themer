@@ -70,6 +70,31 @@ class IconShaperTest {
         assertEquals(red, wide[row * size + 2]); assertEquals(blue, wide[40 * size + 2])
     }
 
+    @Test fun lettersTouchingTheRimAreNotDrawnOut() {
+        // An upright stem at the left rim with a thin arm reaching inwards, like the "h" of a wide wordmark.
+        val letter = draw { x, y ->
+            when {
+                kotlin.math.abs(x) > 60 || kotlin.math.abs(y) > 84 -> 0
+                x < -52 && kotlin.math.abs(y) < 14 -> red
+                x < -20 && kotlin.math.abs(y) < 2 -> red
+                else -> blue
+            }
+        }
+        val filled = IconShaper.fill(letter, size)
+        for (y in 0 until size) assertEquals("row $y", blue, filled[y * size + 2])
+        assertEquals(red, filled[96 * size + 40])
+        // Colours that really meet at the rim keep meeting there, also along a diagonal.
+        val split = draw { x, y -> if (kotlin.math.abs(x) > 60 || kotlin.math.abs(y) > 84) 0 else if (y > x + 40) red else blue }
+        val halves = IconShaper.fill(split, size)
+        assertEquals(blue, halves[60 * size + 2]); assertEquals(red, halves[85 * size + 2])
+    }
+
+    @Test fun cutOffCornersTakeTheTilesColour() {
+        val page = draw { x, y -> if (kotlin.math.abs(x) > 60 || kotlin.math.abs(y) > 84 || x + y > 124) 0 else blue }
+        assertTrue(IconShaper.isTile(page, size))
+        assertTrue(IconShaper.fill(page, size).all { it == blue })
+    }
+
     @Test fun rimOutlinesAndShadowsDoNotLeaveASecondEdge() {
         val outlined = draw { x, y ->
             val distance = hypot(x, y)

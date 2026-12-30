@@ -217,10 +217,14 @@ object IconShaper {
                     y = baseY + offY / length * corner
                 }
             }
-            val color = 0xFF000000.toInt() or sample(pixels, size, box.centerX + x - 0.5f, box.centerY + y - 0.5f)
+            val sampled = sample(pixels, size, box.centerX + x - 0.5f, box.centerY + y - 0.5f)
+            val opaque = sampled ushr 24 == 255
+            if (opaque && !beyond) return@IntArray sampled
+            val usual = rim[rimIndex(x, y)]
+            // A cut-off corner, like a folded page's, takes the tile's colour.
+            val color = if (opaque) sampled else over(sampled, usual)
             if (!beyond) return@IntArray color
             // Artwork touching the rim, like a text field's edge, would be drawn out into a streak.
-            val usual = rim[rimIndex(x, y)]
             if (IconImageProcessor.rgbDistance(color, usual) > RIM_TOLERANCE) usual else color
         }
     }
@@ -228,9 +232,11 @@ object IconShaper {
     private fun rimIndex(x: Float, y: Float): Int =
         ((atan2(y, x) / (2 * Math.PI) + 1.0) * RIM_STEPS).toInt() % RIM_STEPS
 
-    /** The tile's colour in every direction along its outline, without details narrower than about 5% of the icon. */
+    /** The tile's colour in every direction along its outline, without details that only touch it. */
     private fun rimColors(pixels: IntArray, size: Int, box: Box, halfW: Float, halfH: Float, corner: Float): IntArray {
-        val raw = LongArray(RIM_STEPS) { step ->
+        val rim = IntArray(RIM_STEPS); val deeper = IntArray(RIM_STEPS)
+        val depth = 1f - box.shortSide * RIM_DEPTH / min(halfW, halfH)
+        for (step in 0 until RIM_STEPS) {
             val angle = 2.0 * Math.PI * (step + 0.5) / RIM_STEPS
             val dx = cos(angle).toFloat(); val dy = sin(angle).toFloat()
             var low = 0f; var high = halfW + halfH
@@ -238,7 +244,15 @@ object IconShaper {
                 val middle = (low + high) / 2f
                 if (roundedDistance(dx * middle, dy * middle, halfW, halfH, corner) <= 0f) low = middle else high = middle
             }
-            val color = 0xFF000000.toInt() or sample(pixels, size, box.centerX + dx * low - 0.5f, box.centerY + dy * low - 0.5f)
+            fun at(distance: Float): Int {
+                val color = sample(pixels, size, box.centerX + dx * distance - 0.5f, box.centerY + dy * distance - 0.5f)
+                return if (color ushr 24 < SOLID_ALPHA) HOLE else 0xFF000000.toInt() or color
+            }
+            rim[step] = at(low); deeper[step] = at(low * depth)
+        }
+        dropTouchingArtwork(rim, deeper)
+        val raw = LongArray(RIM_STEPS) { step ->
+            val color = 0xFF000000.toInt() or rim[step]
             // Brightness first, so sorting puts the middle colour in the middle.
             val brightness = 299 * ((color ushr 16) and 0xFF) + 587 * ((color ushr 8) and 0xFF) + 114 * (color and 0xFF)
             (brightness.toLong() shl 32) or (color.toLong() and 0xFFFFFFFFL)
@@ -248,6 +262,37 @@ object IconShaper {
             for (i in window.indices) window[i] = raw[(step + i - RIM_REACH + RIM_STEPS) % RIM_STEPS]
             window.sort()
             window[RIM_REACH].toInt()
+        }
+    }
+
+    /**
+     * A stripe of the tile reaches inwards from the [rim]; a letter's stem or a frame's side only touches it.
+     * Such a gap takes the surrounding colour when both of its ends agree on one, so real colour changes stay put.
+     */
+    private fun dropTouchingArtwork(rim: IntArray, deeper: IntArray) {
+        fun wrap(step: Int) = (step + RIM_STEPS) % RIM_STEPS
+        fun near(first: Int, second: Int) = IconImageProcessor.rgbDistance(first, second) <= RIM_TOLERANCE
+        val sure = BooleanArray(RIM_STEPS) { rim[it] != HOLE && deeper[it] != HOLE && near(rim[it], deeper[it]) }
+        // Trust only runs wide enough to be part of the tile.
+        val start = (0 until RIM_STEPS).firstOrNull { !sure[it] } ?: return
+        var step = 0
+        while (step < RIM_STEPS) {
+            if (!sure[wrap(start + step)]) { step++; continue }
+            var end = step + 1
+            while (end < RIM_STEPS && sure[wrap(start + end)]) end++
+            if (end - step < RIM_REACH) for (i in step until end) sure[wrap(start + i)] = false
+            step = end
+        }
+        val anchor = (0 until RIM_STEPS).firstOrNull { sure[it] } ?: return
+        step = 1
+        while (step < RIM_STEPS) {
+            if (sure[wrap(anchor + step)]) { step++; continue }
+            var end = step
+            while (end < RIM_STEPS && !sure[wrap(anchor + end)]) end++
+            val before = rim[wrap(anchor + step - 1)]
+            val joins = end - step <= RIM_GAP && near(before, rim[wrap(anchor + end)])
+            for (i in step until end) if (joins || rim[wrap(anchor + i)] == HOLE) rim[wrap(anchor + i)] = before
+            step = end
         }
     }
 
@@ -325,9 +370,15 @@ object IconShaper {
     }
 
     private const val SOLID_ALPHA = 200
+    /** Marks where the tile's rim is transparent. */
+    private const val HOLE = 0
     private const val RIM_STEPS = 720
     private const val RIM_REACH = 18
     private const val RIM_TOLERANCE = 24
+    /** How far inside the rim a stripe must still show, as a share of the tile's short side. */
+    private const val RIM_DEPTH = 0.07f
+    /** The widest touching artwork that is removed, in steps: an eighth of the outline. */
+    private const val RIM_GAP = 90
     private const val SQUIRCLE_POWER = 5.0
     private val LIGHT_PLATE = 0xFFFFFFFF.toInt()
     private val DARK_PLATE = 0xFF24262B.toInt()
