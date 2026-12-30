@@ -29,6 +29,7 @@ data class Notice(val kind: Kind, val args: List<Any> = emptyList()) {
         THEME_SOURCE_CHANGED,
         THEME_EXPORT_TOO_LARGE,
         THEME_ICONS_TOO_LARGE,
+        THEME_ICON_LIMIT,
     }
 
     val english: String get() = when (kind) {
@@ -51,6 +52,7 @@ data class Notice(val kind: Kind, val args: List<Any> = emptyList()) {
         Kind.THEME_SOURCE_CHANGED -> "Source theme changed; import it again."
         Kind.THEME_EXPORT_TOO_LARGE -> "Packed theme data exceeds the 512 MiB import limit; select fewer icons or use smaller previews."
         Kind.THEME_ICONS_TOO_LARGE -> "Rendered icons exceed 220 MiB. Turn Whole icon pack off."
+        Kind.THEME_ICON_LIMIT -> "This theme has too many or too large icons for this change. The limits are 20,000 files and 220 MiB."
     }
 
     override fun toString(): String = english

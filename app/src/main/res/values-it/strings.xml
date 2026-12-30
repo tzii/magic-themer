@@ -326,6 +326,7 @@
     <string name="notice_theme_source_changed">Il tema di origine è cambiato; aprilo di nuovo.</string>
     <string name="notice_theme_export_too_large">I dati del tema superano il limite di importazione di 512 MiB; seleziona meno icone o usa anteprime più piccole.</string>
     <string name="notice_theme_icons_too_large">Le icone generate superano 220 MiB. Disattiva Intero pacchetto di icone.</string>
+    <string name="notice_theme_icon_limit">Questo tema ha troppe icone, o icone troppo grandi, per questa modifica. I limiti sono 20.000 file e 220 MiB.</string>
     <string name="error_storage_unavailable">Impossibile creare lo spazio di lavoro del tema.</string>
     <string name="error_file_unreadable">Impossibile leggere questo file.</string>
     <string name="error_theme_too_large">Il tema supera 280 MiB.</string>

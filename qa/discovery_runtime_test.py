@@ -46,7 +46,7 @@ def main():
     edit_theme_name(ui, "Magic Themer QA Pack", "QA V6 Discovery")
     ui.tap(ui.await_enabled("Save theme"))
     ui.await_text("Save", timeout=60)
-    ui.downloads()
+    ui.device_download()
     ui.edit(filename_field(ui), FILENAME)
 
     watcher = subprocess.Popen(

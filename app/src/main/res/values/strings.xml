@@ -323,6 +323,7 @@
     <string name="notice_theme_source_changed">The source theme changed; open it again.</string>
     <string name="notice_theme_export_too_large">Packed theme data exceeds the 512 MiB import limit; select fewer icons or use smaller previews.</string>
     <string name="notice_theme_icons_too_large">Rendered icons exceed 220 MiB. Turn Whole icon pack off.</string>
+    <string name="notice_theme_icon_limit">This theme has too many or too large icons for this change. The limits are 20,000 files and 220 MiB.</string>
     <string name="error_storage_unavailable">Could not create theme working storage.</string>
     <string name="error_file_unreadable">This file cannot be read.</string>
     <string name="error_theme_too_large">The theme exceeds 280 MiB.</string>

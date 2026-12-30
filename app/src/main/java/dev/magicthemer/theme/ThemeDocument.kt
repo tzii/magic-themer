@@ -22,6 +22,8 @@ data class ThemeDocument internal constructor(
     val hasWallpaper: Boolean = false,
     /** Total ZIP entries inside the inner `icons` archive (including adaptive dirs & extras). */
     val innerEntryCount: Int = iconEntries.size,
+    /** True when the theme has `icon_masks/`, with which HONOR clips every flat icon to its rounding slider. */
+    val hasLevelMasks: Boolean = false,
     internal val iconsFile: File,
     internal val packageEntries: Map<String, List<String>>,
     internal val sourceDigest: ByteArray,

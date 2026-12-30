@@ -20,6 +20,12 @@ class IconShaperTest {
     private fun alpha(pixels: IntArray, x: Int, y: Int) = pixels[y * size + x] ushr 24
     private fun style(shape: Shape, roundness: Int = 24) = IconShapeStyle(shape, roundness)
 
+    @Test fun clipKeepsOnlyWhatTheMaskCovers() {
+        val icon = intArrayOf(0xFF112233.toInt(), 0xFF112233.toInt(), 0x80112233.toInt())
+        val mask = intArrayOf(0xFF000000.toInt(), 0, 0xFF000000.toInt())
+        assertArrayEquals(intArrayOf(icon[0], 0, icon[2]), IconShaper.clip(icon, mask))
+    }
+
     @Test fun packDefaultLeavesPixelsAlone() {
         val icon = circle(60f)
         assertSame(icon, IconShaper.shape(icon, size, IconShapeStyle()))
@@ -122,6 +128,14 @@ class IconShaperTest {
             val twice = IconShaper.shape(once, size, style(shape))
             assertArrayEquals("$shape", once.map { it ushr 24 }.toIntArray(), twice.map { it ushr 24 }.toIntArray())
             assertTrue(twice.filter { it ushr 24 == 255 }.all { it == blue })
+        }
+    }
+
+    @Test fun everyShapeCanBeChangedToAnyOther() {
+        for (from in Shape.entries - Shape.PACK) for (to in Shape.entries - Shape.PACK) {
+            val first = IconShaper.shape(square(70f), size, style(from))
+            assertTrue("$from", IconShaper.isTile(first, size))
+            assertTrue("$from to $to", IconShaper.fill(first, size, to).all { it == blue })
         }
     }
 

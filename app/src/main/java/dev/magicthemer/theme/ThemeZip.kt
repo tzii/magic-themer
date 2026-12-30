@@ -16,8 +16,11 @@ import java.util.zip.DeflaterOutputStream
 /** Classic ZIP editor: untouched records are copied raw, including descriptors. */
 internal object ThemeZip {
     sealed interface Content
-    data class Bytes(val bytes: ByteArray) : Content
-    data class FileContent(val file: File) : Content
+    sealed interface Loaded : Content
+    data class Bytes(val bytes: ByteArray) : Loaded
+    data class FileContent(val file: File) : Loaded
+    /** Bytes fetched only while their entry is written, so many entries never sit in memory together. */
+    class Lazy(val load: () -> ByteArray) : Content
 
     private const val MAX_INPUT = 280L * 1024 * 1024
     private const val MAX_OUTPUT = 512L * 1024 * 1024
@@ -267,7 +270,8 @@ internal object ThemeZip {
         val method = u16(entry.central, 10)
         val flags = u16(entry.central, 8) and 8.inv()
         val level = when (flags and 6) { 2 -> Deflater.BEST_COMPRESSION; 4 -> 3; 6 -> Deflater.BEST_SPEED; else -> Deflater.DEFAULT_COMPRESSION }
-        val payload = stage(content, method, level, directory, staged, workspace)
+        val loaded = when (content) { is Lazy -> Bytes(content.load()); is Loaded -> content }
+        val payload = stage(loaded, method, level, directory, staged, workspace)
         try {
             require(!entry.name.endsWith('/') || payload.size == 0L) { "ZIP directory must be empty." }
             val local = entry.local.copyOf()
@@ -300,7 +304,7 @@ internal object ThemeZip {
         return entry.central.copyOf().also { put16(it, 8, flags) }
     }
 
-    private fun stage(content: Content, method: Int, level: Int, directory: File?, staged: MutableList<File>, workspace: DeflateWorkspace): Payload {
+    private fun stage(content: Loaded, method: Int, level: Int, directory: File?, staged: MutableList<File>, workspace: DeflateWorkspace): Payload {
         val expected = when (content) { is Bytes -> content.bytes.size.toLong(); is FileContent -> content.file.length().also { require(content.file.isFile) { "ZIP input file is unavailable." } } }
         require(expected in 0..MAX_MEMBER) { "ZIP member exceeds ${MAX_MEMBER / (1024 * 1024)} MiB." }
         val crc = workspace.crc

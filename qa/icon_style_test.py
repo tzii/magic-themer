@@ -68,7 +68,9 @@ def pick(ui, name):
         ui.tap(ui.await_text(name))
     else:
         ui.tap(reveal_on_theme(ui, name))
-    assert ui.await_text(name).get("checked") == "true", name
+    # The first icons add a preview row, which can push the chips off the screen.
+    chosen = ui.await_text(name) if name in SHAPES else reveal_on_theme(ui, name)
+    assert chosen.get("checked") == "true", name
 
 
 def export(ui, name, button="Save theme"):
@@ -109,9 +111,19 @@ def main():
     args = parser.parse_args()
     ui = Driver(args.serial, ROOT / "qa/output/icon-style", args.adb)
     ui.adb("shell", "pm", "clear", PACKAGE)
-    ui.adb("shell", f"rm -f {DOCUMENTS}/QA*")
+    ui.adb("shell", f"rm -f {DOCUMENTS}/QA* {DOCUMENTS}/My?Magic?Icons?Light*")
     ui.adb("logcat", "-c")
     ui.start()
+
+    # Light system icons alone make a theme; no icon pack is needed.
+    ui.tap(ui.await_text("Theme"))
+    assert ui.find("Save theme").get("enabled") == "false"
+    pick(ui, "Light")
+    _, alone, title, _ = export(ui, "My Magic Icons Light")
+    assert title == "My Magic Icons Light" and "com.android.settings.png" in alone, (title, len(alone))
+    print("PASS system icons without a pack", flush=True)
+
+    ui.new_theme()
     ui.choose_pack()
     ui.tap(ui.await_text(PACK, contains=True))
     ui.await_text("7 icons ready to browse.")
@@ -182,12 +194,68 @@ def main():
     for name in package_icons(reshaped):
         shape = alpha(reshaped[name])
         assert shape.getpixel((3, 3)) == 0 and shape.getpixel((96, 1)) > 200, name
+    print("PASS opened theme", flush=True)
+
+    # An opened adjustable theme keeps its slider, so icons added to it must fill the square as well.
+    ui.open_theme_file()
+    ui.open_fixture("QA Adjust.hnt", "Documents")
+    ui.await_text("Save theme copy", timeout=45)
+    ui.tap(ui.await_text("Theme"))
+    pick(ui, "Dark")
+    retitle(ui, "QA Adjust Dark")
+    _, extended, _, _ = export(ui, "QA Adjust Dark", "Save theme copy")
+    assert extended[settings] != adjustable[settings] and tile_brightness(extended[settings]) < 70
+    for name, data in package_icons(extended).items():
+        assert alpha(data).getextrema() == (255, 255), f"{name} would be cut twice"
+    for name in [f"icon_masks/{level}.png" for level in LEVELS] + [CONFIG]:
+        assert extended[name] == adjustable[name], name
+    print("PASS opened adjustable theme", flush=True)
+
+    # An icon the user chose survives Dark, also after the saved theme is opened again.
+    ui.new_theme()
+    ui.choose_pack()
+    ui.tap(ui.await_text(PACK, contains=True))
+    ui.await_text("7 icons ready to browse.")
+    ui.tap(ui.await_text("Apps"))
+    for app, search in (("com.android.settings", "Search apps or packages"), ("com.android.vending", "com.android.settings")):
+        ui.edit(ui.await_text(search), app)
+        ui.tap(ui.await_app(app))
+        ui.tap(ui.await_text("Alternative tile", contains=True))
+    ui.tap(ui.await_text("Theme"))
+    retitle(ui, "QA Chosen")
+    _, chosen, _, _ = export(ui, "QA Chosen")
+    assert chosen[settings] != plain[settings]
+    ui.open_theme_file()
+    ui.open_fixture("QA Chosen.hnt", "Documents")
+    ui.await_text("Save theme copy", timeout=45)
+    ui.tap(ui.await_text("Theme"))
+    pick(ui, "Dark")
+    retitle(ui, "QA Chosen Dark")
+    _, kept_choice, _, _ = export(ui, "QA Chosen Dark", "Save theme copy")
+    assert kept_choice[settings] == chosen[settings], "Dark replaced the user's own icon"
+    assert len(kept_choice) > len(chosen), "Dark covered no other system app"
+    print("PASS chosen icon kept", flush=True)
+
+    # The pack's Play Store icon is missing on purpose, so the theme's own one stays and must still take the new shape.
+    ui.open_theme_file()
+    ui.open_fixture("QA Chosen.hnt", "Documents")
+    ui.await_text("Save theme copy", timeout=45)
+    ui.tap(ui.await_text("Theme"))
+    ui.tap(reveal_on_theme(ui, "Apply whole pack to theme"))
+    pick(ui, "Rounded square")
+    ui.tap(reveal_on_theme(ui, "Adjustable in HONOR Themes"))
+    retitle(ui, "QA Merged Adjust")
+    _, merged, _, _ = export(ui, "QA Merged Adjust", "Save theme copy")
+    assert "com.android.vending.png" in merged and "icon_masks/default.png" in merged
+    for name, data in package_icons(merged).items():
+        assert alpha(data).getextrema() == (255, 255), f"{name} kept its old shape under HONOR's masks"
+    print("PASS merged pack with a missing icon", flush=True)
+
     ui.new_theme()
     ui.choose_pack()
     ui.tap(ui.await_text(PACK, contains=True))
     ui.await_text("7 icons ready to browse.")
     ui.tap(ui.find("Theme"))
-    print("PASS opened theme", flush=True)
 
     # Both choices survive a restart.
     pick(ui, "Teardrop")

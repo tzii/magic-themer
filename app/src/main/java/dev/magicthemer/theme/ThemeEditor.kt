@@ -95,9 +95,11 @@ object ThemeEditor {
             val paths = linkedMapOf<String, MutableList<String>>()
             var onlyFlatPackageIcons = true
             var innerEntryCount = 0
+            var hasLevelMasks = false
             ZipFile(cache, StandardCharsets.UTF_8).use { zip ->
                 val innerEntries = checkedEntries(zip)
                 innerEntryCount = innerEntries.size
+                hasLevelMasks = innerEntries.any { it.name.startsWith(ThemeFallbackStyle.LEVEL_FOLDER) }
                 innerEntries.forEach { entry ->
                     val packageName = iconPackage(entry.name)
                     if (packageName != null && !entry.isDirectory) {
@@ -122,7 +124,7 @@ object ThemeEditor {
             return ThemeDocument(
                 file.absoluteFile, metadataText(xml, "title"), metadataText(xml, "designer"),
                 metadataText(xml, "briefInfo", "briefinfo"), mappedPaths.mapValues { it.value.first() },
-                warnings, repairable, "com.hihonor.android.launcher" in outerNames, iconsPreview, HOME_WALLPAPER in outerNames, innerEntryCount, cache, mappedPaths, digest(file), requireNotNull(iconsDigestBytes),
+                warnings, repairable, "com.hihonor.android.launcher" in outerNames, iconsPreview, HOME_WALLPAPER in outerNames, innerEntryCount, hasLevelMasks, cache, mappedPaths, digest(file), requireNotNull(iconsDigestBytes),
             )
         } catch (failure: Error) {
             cache.delete(); throw failure
@@ -202,6 +204,10 @@ object ThemeEditor {
         removedFallbackEntries: Set<String> = emptySet(),
         /** With [bumpVersion], the newest version of this theme already on the phone; the copy must beat it to show up. */
         versionFloor: String? = null,
+        /** New contents for entries in `icons` that aren't app icons, such as calendar days; absent entries aren't added. */
+        redrawnEntries: Map<String, ByteArray> = emptyMap(),
+        /** Replaced packages whose own `<package>/foreground.png` and `background.png` go, because HONOR draws that pair first. */
+        supersedeAdaptive: Set<String> = emptySet(),
     ) {
         checkText(title, 64, "Theme title", allowBlank = false)
         checkText(designer, 128, "Designer")
@@ -232,6 +238,7 @@ object ThemeEditor {
                 require(ThemeDynamicAssets.isValidHexColor(color)) { "Invalid dynamic calendar date color." }
             }
         }
+        redrawnEntries.forEach { (name, png) -> checkReplacementPng(name, png) }
         removedPackages.forEach(::checkPackage)
         require(replacements.keys.intersect(removedPackages).isEmpty()) { "An icon cannot be replaced and removed at the same time." }
         require(!upgradeMinimalProfile || document.compatibilityRepairAvailable) { "Only the supported minimal legacy profile can use this compatibility conversion." }
@@ -243,11 +250,11 @@ object ThemeEditor {
         if (!digest(document.sourceFile).contentEquals(document.sourceDigest)) throw NoticeException(Notice(Notice.Kind.THEME_SOURCE_CHANGED))
         if (!digest(document.iconsFile).contentEquals(document.iconsDigest)) throw NoticeException(Notice(Notice.Kind.THEME_SOURCE_CHANGED))
 
-        val iconChanges = replacements.isNotEmpty() || removedPackages.isNotEmpty() || replaceAllIcons || upgradeMinimalProfile || activeFallback != null || dynamicCalendar != null || removedFallbackEntries.isNotEmpty()
+        val iconChanges = replacements.isNotEmpty() || removedPackages.isNotEmpty() || replaceAllIcons || upgradeMinimalProfile || activeFallback != null || dynamicCalendar != null || removedFallbackEntries.isNotEmpty() || redrawnEntries.isNotEmpty()
         val editedIcons = if (iconChanges) File.createTempFile("theme-edited-", ".zip", document.sourceFile.parentFile) else null
         var addedLauncher: File? = null
         try {
-            val innerExpandedBytes = if (editedIcons != null) rewriteIcons(document, editedIcons, replacements, removedPackages, replaceAllIcons, upgradeMinimalProfile, activeFallback, dynamicCalendar, removedFallbackEntries)
+            val innerExpandedBytes = if (editedIcons != null) rewriteIcons(document, editedIcons, replacements, removedPackages, replaceAllIcons, upgradeMinimalProfile, activeFallback, dynamicCalendar, removedFallbackEntries, redrawnEntries, supersedeAdaptive)
                 else ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { checkedEntries(it).sumOf { entry -> entry.size } }
             ZipFile(document.sourceFile, StandardCharsets.UTF_8).use { source ->
                 val entries = checkedEntries(source)
@@ -359,6 +366,8 @@ object ThemeEditor {
         fallbackStyle: ThemeFallbackStyle?,
         dynamicCalendar: ThemeDynamicCalendar?,
         removedFallbackEntries: Set<String>,
+        redrawnEntries: Map<String, ByteArray>,
+        supersedeAdaptive: Set<String>,
     ): Long {
         val budget = Budget()
         ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { source ->
@@ -369,6 +378,8 @@ object ThemeEditor {
             val changes = linkedMapOf<String, ThemeZip.Content>()
             val removedEntries = hashSetOf<String>()
             val extraAssets = linkedMapOf<String, ByteArray>()
+            val supersededPairs = supersedeAdaptive.filter(replacements::containsKey).flatMapTo(hashSetOf()) { listOf("$it/foreground.png", "$it/background.png") }
+            extraAssets += redrawnEntries.filterKeys(existingNames::contains)
             fallbackStyle?.let { extraAssets += it.entries() }
             dynamicCalendar?.let { calendar ->
                 if (calendar.usesDaySprites) {
@@ -405,12 +416,13 @@ object ThemeEditor {
                         removedEntries.add(entry.name)
                     }
                     fallbackStyle?.replacesLevelMasks == true && entry.name.startsWith(ThemeFallbackStyle.LEVEL_FOLDER) -> removedEntries.add(entry.name)
+                    entry.name in supersededPairs -> removedEntries.add(entry.name)
                     name != null && name in removed -> removedEntries.add(entry.name)
                     name != null && replacements.containsKey(name) -> {
                         val bytes = replacements.getValue(name)
                         budget.add(bytes.size.toLong())
                         val unchanged = entry.size == bytes.size.toLong() && source.getInputStream(entry).use { it.readBytes().contentEquals(bytes) }
-                        if (!unchanged) changes[entry.name] = ThemeZip.Bytes(bytes)
+                        if (!unchanged) changes[entry.name] = ThemeZip.Lazy { replacements.getValue(name) }
                         handled.add(name)
                         writtenCount++
                     }
@@ -418,9 +430,17 @@ object ThemeEditor {
                     else -> { budget.add(entry.size); writtenCount++ }
                 }
             }
-            replacements.toSortedMap().filterKeys { it !in handled }.forEach { (name, bytes) ->
-                budget.add(bytes.size.toLong())
-                changes["$name.png"] = ThemeZip.Bytes(bytes)
+            replacements.keys.filter { it !in handled }.sorted().forEach { name ->
+                budget.add(replacements.getValue(name).size.toLong())
+                changes["$name.png"] = ThemeZip.Lazy { replacements.getValue(name) }
+                writtenCount++
+            }
+            // HONOR looks for a flat icon at the top level, so one only stored deeper can't stand in for the removed pair.
+            supersedeAdaptive.filter { name ->
+                name in handled && "$name.png" !in existingNames && ("$name/foreground.png" in existingNames || "$name/background.png" in existingNames)
+            }.forEach { name ->
+                budget.add(replacements.getValue(name).size.toLong())
+                changes["$name.png"] = ThemeZip.Lazy { replacements.getValue(name) }
                 writtenCount++
             }
             if (dynamicCalendar != null) {
@@ -436,7 +456,7 @@ object ThemeEditor {
                 changes[entryName] = ThemeZip.Bytes(bytes)
                 writtenCount++
             }
-            require(writtenCount <= MAX_ENTRIES) { "Edited icons module has too many entries." }
+            if (writtenCount > MAX_ENTRIES) throw NoticeException(Notice(Notice.Kind.THEME_ICON_LIMIT))
             target.outputStream().use { ThemeZip.rewrite(document.iconsFile, it, changes, removedEntries, normalizeDescriptors) }
         }
         require(target.length() <= MAX_MEMBER_BYTES) { "Edited icons module exceeds ${MAX_MEMBER_BYTES / (1024 * 1024)} MiB." }

@@ -1,0 +1,4 @@
+- Forma delle icone: lo stesso contorno per tutte (squircle, quadrato arrotondato, cerchio o goccia), con arrotondamento regolabile e anteprima.
+- Supporto facoltativo al cursore di arrotondamento delle icone di Temi HONOR.
+- Icone di sistema HONOR in versione chiara o scura, ognuna salvata come tema separato.
+- Le griglie IA ricondivise con l'app vengono divise in icone da sole.
