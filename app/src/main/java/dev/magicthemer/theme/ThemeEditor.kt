@@ -219,9 +219,7 @@ object ThemeEditor {
         val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
         activeFallback?.let { style ->
             require(style.backgroundPngs.size <= ThemeDynamicAssets.MAX_BACKGROUNDS) { "Too many fallback background icons." }
-            style.maskPng?.let { checkReplacementPng("icon_mask.png", it) }
-            style.borderPng?.let { checkReplacementPng("icon_border.png", it) }
-            style.backgroundPngs.forEachIndexed { index, png -> checkReplacementPng("icon_background_$index.png", png) }
+            style.images().forEach { (name, png) -> checkReplacementPng(name, png) }
         }
         dynamicCalendar?.let { calendar ->
             if (calendar.usesDaySprites) {
@@ -371,11 +369,7 @@ object ThemeEditor {
             val changes = linkedMapOf<String, ThemeZip.Content>()
             val removedEntries = hashSetOf<String>()
             val extraAssets = linkedMapOf<String, ByteArray>()
-            fallbackStyle?.let { style ->
-                style.maskPng?.let { extraAssets["icon_mask.png"] = it }
-                style.borderPng?.let { extraAssets["icon_border.png"] = it }
-                style.backgroundPngs.forEachIndexed { index, png -> extraAssets["icon_background_$index.png"] = png }
-            }
+            fallbackStyle?.let { extraAssets += it.entries() }
             dynamicCalendar?.let { calendar ->
                 if (calendar.usesDaySprites) {
                     calendar.dayPngs.toSortedMap().forEach { (day, png) ->
@@ -410,6 +404,7 @@ object ThemeEditor {
                         !extraAssets.containsKey(entry.name) -> {
                         removedEntries.add(entry.name)
                     }
+                    fallbackStyle?.replacesLevelMasks == true && entry.name.startsWith(ThemeFallbackStyle.LEVEL_FOLDER) -> removedEntries.add(entry.name)
                     name != null && name in removed -> removedEntries.add(entry.name)
                     name != null && replacements.containsKey(name) -> {
                         val bytes = replacements.getValue(name)

@@ -86,6 +86,22 @@ class SavedThemeLibraryTest {
         assertEquals(recipe, old.recipe)
     }
 
+    @Test fun keepsIconShapeAndSystemIconsAndReadsEntriesFrom091() {
+        val file = File(folder.root, "saved.tsv")
+        val library = SavedThemeLibrary(file)
+        val recipe = SavedRecipe(
+            "Ann", "", wholePack = false, styleUnmatched = true, liveCalendar = true,
+            iconShape = IconShapeStyle(IconShapeStyle.Shape.ROUNDED, 31, adjustable = true), systemIcons = SystemIconStyle.DARK,
+        )
+        library.add(theme("a", recipe = recipe).copy(designer = "Bob", sha256 = "ab".repeat(32)))
+        assertEquals(recipe, library.all().single().recipe)
+        // 0.9.1 stopped after the designer and hash.
+        file.writeText(file.readLines().joinToString("\n") { it.split('\t').take(23).joinToString("\t") })
+        val old = library.all().single()
+        assertEquals("Bob", old.designer)
+        assertEquals(recipe.copy(iconShape = IconShapeStyle(), systemIcons = SystemIconStyle.PACK), old.recipe)
+    }
+
     @Test fun ignoresUnknownFilesAndDamagedLines() {
         val file = File(folder.root, "saved.tsv")
         file.writeText("something else\nx\ty\n")

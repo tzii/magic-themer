@@ -26,6 +26,8 @@ data class SavedRecipe(
     /** A JPEG in the app's private wallpaper folder, or null for no wallpaper. */
     val wallpaperFile: String? = null,
     val wallpaperLabel: String = "",
+    val iconShape: IconShapeStyle = IconShapeStyle(),
+    val systemIcons: SystemIconStyle = SystemIconStyle.PACK,
 )
 
 /** A theme this app saved and verified. */
@@ -112,7 +114,9 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
 
     companion object {
         private const val HEADER = "magic-themer-saved-themes\t1"
-        private const val FIELDS = 23
+        private const val FIELDS = 25
+        /** Before icon shapes and system app icons. */
+        private const val FIELDS_0_9 = 23
         /** 0.8.0 wrote no designer or hash for the file itself. */
         private const val FIELDS_0_8_0 = 21
 
@@ -129,6 +133,7 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
                 recipe?.removed.orEmpty().sorted().joinToString(",") { escape(it) },
                 recipe?.wallpaperFile.orEmpty(), recipe?.wallpaperLabel.orEmpty(),
                 theme.designer, theme.sha256,
+                recipe?.iconShape?.serialize().orEmpty(), recipe?.systemIcons?.name.orEmpty(),
             )
             check(fields.size == FIELDS)
             return fields.mapIndexed { index, value -> if (index == 17 || index == 18) value else escape(value) }.joinToString("\t")
@@ -136,7 +141,7 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
 
         internal fun parse(line: String): SavedTheme? {
             val parts = line.split('\t')
-            if (parts.size != FIELDS && parts.size != FIELDS_0_8_0) return null
+            if (parts.size != FIELDS && parts.size != FIELDS_0_9 && parts.size != FIELDS_0_8_0) return null
             fun text(index: Int) = unescape(parts[index])
             val id = text(0).takeIf { it.isNotBlank() } ?: return null
             val recipe = if (parts[11] != "1") null else SavedRecipe(
@@ -153,6 +158,8 @@ class SavedThemeLibrary(private val file: File, private val maxRecords: Int = 50
                 removed = parts[18].split(',').filter { it.isNotEmpty() }.mapTo(linkedSetOf(), ::unescape),
                 wallpaperFile = text(19).takeIf { it.isNotBlank() },
                 wallpaperLabel = text(20),
+                iconShape = IconShapeStyle.parse(if (parts.size > 23) text(23) else null),
+                systemIcons = SystemIconStyle.parse(if (parts.size > 24) text(24) else null),
             )
             return SavedTheme(
                 id, parts[1].toLongOrNull() ?: 0L, text(2), text(3), text(4), parts[5].toLongOrNull() ?: 0L,

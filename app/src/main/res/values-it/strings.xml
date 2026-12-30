@@ -99,6 +99,23 @@
     <string name="format_hwt">Compatibilità (.hwt)</string>
     <string name="switch_whole_pack">Intero pacchetto di icone</string>
     <string name="note_whole_pack">Include le app mappate anche se non installate.</string>
+    <string name="shape_label">Forma delle icone</string>
+    <string name="shape_preview_description">Anteprima delle icone del tema nella forma scelta</string>
+    <string name="shape_pack">Come nel pacchetto</string>
+    <string name="shape_squircle">Squircle</string>
+    <string name="shape_rounded">Quadrato arrotondato</string>
+    <string name="shape_circle">Cerchio</string>
+    <string name="shape_teardrop">Goccia</string>
+    <string name="shape_roundness">Arrotondamento: %1$d%%</string>
+    <string name="shape_roundness_description">Arrotondamento degli angoli</string>
+    <string name="switch_honor_slider">Regolabile in Temi HONOR</string>
+    <string name="note_honor_slider">Permette di cambiare gli angoli in seguito con il cursore di arrotondamento icone in Temi HONOR. Serve una versione di MagicOS con quel cursore (provato su MagicOS 11); senza, le icone possono apparire quadrate.</string>
+    <string name="note_shape">Vale per ogni icona del tema e per le app che il tema non copre.</string>
+    <string name="system_icons_label">App di sistema HONOR</string>
+    <string name="system_icons_pack">Icone del pacchetto</string>
+    <string name="system_icons_light">Chiaro</string>
+    <string name="system_icons_dark">Scuro</string>
+    <string name="note_system_icons">Chiaro e Scuro ridisegnano in modo uniforme le icone di sistema del telefono; le icone scelte da te restano. HONOR non può cambiare le icone di un tema con la modalità scura: salva un tema per tipo e applica quello che vuoi.</string>
     <string name="switch_style_unmatched">Stile per app senza icona</string>
     <string name="note_style_unmatched">Esporta maschera, sfondi e cornice per le app senza icona.</string>
     <string name="switch_live_calendar">Icona calendario dinamica</string>
@@ -179,6 +196,8 @@
     </plurals>
     <string name="report_fallback_included">maschera/stile del pacchetto inclusi</string>
     <string name="report_fallback_skipped">maschera/stile del pacchetto non generabili</string>
+    <string name="report_shape">forma delle icone applicata</string>
+    <string name="report_shape_adjustable">forma delle icone applicata, regolabile in Temi HONOR</string>
     <string name="report_live_calendar_included">calendario dinamico incluso</string>
     <string name="report_live_calendar_existing_launcher">sfondo calendario dinamico incluso (colori launcher esistenti mantenuti)</string>
     <string name="report_live_calendar_skipped">calendario dinamico non generabile</string>

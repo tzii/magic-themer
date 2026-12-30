@@ -12,8 +12,10 @@ import dev.magicthemer.icons.IconPackRepository
 import dev.magicthemer.icons.IconSuggestions
 import dev.magicthemer.icons.PackData
 import dev.magicthemer.theme.IconImageProcessor
+import dev.magicthemer.theme.IconShapeStyle
 import dev.magicthemer.theme.SavedChoice
 import dev.magicthemer.theme.SavedThemeLibrary
+import dev.magicthemer.theme.SystemIconStyle
 import dev.magicthemer.theme.ThemeDocument
 import dev.magicthemer.theme.ThemeEditor
 import dev.magicthemer.theme.ThemeExportHistory
@@ -151,6 +153,10 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     var unreachableCopies: List<String> = emptyList()
     /** Where the theme being edited was opened from; its grant lasts only as long as the app's task. */
     var sourceUri: String? = null
+    /** The silhouette every exported icon gets, or the pack's own shapes. */
+    var iconShape: IconShapeStyle = IconShapeStyle()
+    /** Whether the phone's own system apps use the pack's icons or a matching light or dark set. */
+    var systemIcons: SystemIconStyle = SystemIconStyle.PACK
     var wallpaperFile: String? = null
     var wallpaperLabel: String = ""
     var selectedTab: Int = 0

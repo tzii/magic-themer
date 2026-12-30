@@ -508,7 +508,7 @@ object IconImageProcessor {
         return (outA shl 24) or (outR shl 16) or (outG shl 8) or outB
     }
 
-    private fun sampleBilinearPremultiplied(
+    internal fun sampleBilinearPremultiplied(
         pixels: IntArray,
         width: Int,
         height: Int,

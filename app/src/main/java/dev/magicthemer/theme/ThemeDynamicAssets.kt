@@ -14,13 +14,34 @@ import kotlin.math.roundToInt
  *   (opaque keeps, transparent clips — the inverse of Android's DST_OUT `<iconmask>`).
  * - `icon_background_0.png`, `icon_background_1.png`, ... are drawn behind the masked icon.
  * - `icon_border.png` is drawn on top, AND must be present for `icon_background*.png` to load.
+ * - `icon_masks/` ([levelMasks]) holds one mask per stop of HONOR's Icon rounding slider. When the
+ *   folder exists, HONOR also clips the theme's own flat icons, which it otherwise never does.
  */
 data class ThemeFallbackStyle(
     val maskPng: ByteArray? = null,
     val borderPng: ByteArray? = null,
     val backgroundPngs: List<ByteArray> = emptyList(),
+    val levelMasks: Map<String, ByteArray> = emptyMap(),
+    /** In an edited theme, drops an existing `icon_masks/` that would clip the new shape again. */
+    val replacesLevelMasks: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = maskPng == null && borderPng == null && backgroundPngs.isEmpty()
+    val isEmpty: Boolean get() = maskPng == null && borderPng == null && backgroundPngs.isEmpty() && levelMasks.isEmpty()
+
+    /** Every image in the `icons` archive this style adds, by entry name. */
+    fun images(): Map<String, ByteArray> = buildMap {
+        maskPng?.let { put("icon_mask.png", it) }
+        borderPng?.let { put("icon_border.png", it) }
+        backgroundPngs.forEachIndexed { index, png -> put("icon_background_$index.png", png) }
+        levelMasks.forEach { (level, png) -> put("$LEVEL_FOLDER$level.png", png) }
+    }
+
+    /** [images] plus the folder record, which comes first, and slider configuration that [levelMasks] need. */
+    fun entries(): Map<String, ByteArray> = if (levelMasks.isEmpty()) images() else mapOf(LEVEL_FOLDER to ByteArray(0)) + images() +
+        ("${LEVEL_FOLDER}icons_config.xml" to IconShaper.HONOR_LEVELS_CONFIG.toByteArray(StandardCharsets.UTF_8))
+
+    companion object {
+        const val LEVEL_FOLDER = "icon_masks/"
+    }
 }
 
 /**
@@ -46,6 +67,10 @@ data class ThemeDynamicCalendar(
 /** Pure pixel-math helpers for fallback masks, filenames, and dynamic calendar extraction. */
 internal object ThemeDynamicAssets {
     const val MAX_BACKGROUNDS = 16
+    /** Images an export may add besides app icons: backgrounds, mask, border, 4 slider masks and 31 calendar days. */
+    const val RESERVED_IMAGES = MAX_BACKGROUNDS + 37
+    /** [RESERVED_IMAGES] plus the calendar and slider folders and the slider configuration. */
+    const val RESERVED_ENTRIES = RESERVED_IMAGES + 4
     val CALENDAR_SAMPLE_DAYS = listOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 15, 18, 21, 24, 27, 30)
     private val HEX_COLOR_PATTERN = Regex("#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
     private val HONOR_DISALLOWED_FILENAME_CHARS = Regex("[^0-9A-Za-z_ ]")
