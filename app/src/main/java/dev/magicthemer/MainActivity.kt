@@ -1921,15 +1921,13 @@ class MainActivity : AppCompatActivity() {
                     ) else ThemeEditor.write(source, stream, title, designer, brief, replacements!!, removed, replaceAll, preview, iconsPreview,
                         upgradeMinimalProfile = repair, fallbackStyle = effectiveFallback, dynamicCalendar = dynamicCalendar, wallpaper = wallpaper,
                         bumpVersion = title == source.title.trim() || knownVersion != null, removedFallbackEntries = blankFallbackNames, versionFloor = knownVersion,
-                        redrawnEntries = redrawnCalendar, supersedeAdaptive = chosenIcons.mapTo(hashSetOf()) { it.packageName })
+                        redrawnEntries = redrawnCalendar, supersedeAdaptive = stored)
                 }
                 (if (source == null) nextVersion else ThemeFileInfo.read(output)?.version)?.takeIf { it.isNotBlank() }?.let { version ->
                     vmRef.preferences.edit().putString("exportVersion:$title", version).apply()
                 }
-                val overwrittenByPack = if (source != null && base != null && !replaceAll) {
-                    ThemeMappingSelector.select(base.mappings, exportApps, includeAll).mapNotNullTo(hashSetOf()) { mapping -> mapping.packageName.takeIf(stored::contains) }
-                } else emptySet()
-                val finalCustomized = (priorCustomizations - removed - overwrittenByPack) + assignments.keys.filter(stored::contains)
+                // Every new icon replaces an earlier choice, whether it came from a pack or a system app.
+                val finalCustomized = (priorCustomizations - removed - stored) + assignments.keys.filter(stored::contains)
                 val ownHash = runCatching {
                     val (archiveSha, iconsSha) = ThemeExportHistory.hashExport(output)
                     // A byte-identical copy of someone else's theme doesn't make the original ours to replace.

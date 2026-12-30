@@ -100,7 +100,12 @@ def main():
     ui.start()
     build_prompt(ui)
     ui.tap(ui.reveal("Import AI grid"))
-    ui.await_text("Show roots")
+    deadline = time.monotonic() + 30
+    # Which image picker opens depends on the Android version.
+    while any(node.get("package") == ui.package for node in ui.state()):
+        assert time.monotonic() < deadline, "No image picker opened"
+        time.sleep(0.4)
+    ui.screenshot("grid-picker.png")
     ui.adb("shell", "input", "keyevent", "KEYCODE_BACK")
     ui.await_text("Needs icon", contains=True)
     send_grid(ui)
