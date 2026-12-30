@@ -68,7 +68,9 @@ def pick(ui, name):
         ui.tap(ui.await_text(name))
     else:
         ui.tap(reveal_on_theme(ui, name))
-    assert ui.await_text(name).get("checked") == "true", name
+    # The first icons add a preview row, which can push the chips off the screen.
+    chosen = ui.await_text(name) if name in SHAPES else reveal_on_theme(ui, name)
+    assert chosen.get("checked") == "true", name
 
 
 def export(ui, name, button="Save theme"):
