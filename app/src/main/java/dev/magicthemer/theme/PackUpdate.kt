@@ -52,18 +52,22 @@ internal object PackUpdate {
         history: Set<String>,
         saved: List<SavedChoice>,
         current: List<SavedChoice>,
-        private val removed: Set<String>,
+        removed: Set<String>,
         available: Set<String>,
+        reset: Set<String> = emptySet(),
     ) {
         private val previous = saved.associateBy { it.packageName }
         private val assignments = current.associateBy { it.packageName }
+        // Reset inherits the current theme or pack. Use original removes the
+        // theme icon. Neither action asks us to recover a missing assignment.
+        private val excluded = removed + reset
         val custom = (history + previous.keys).intersect(available)
         val missing = mutableSetOf<String>()
         val kept = mutableSetOf<String>()
-        val previousOnly = previous.filterKeys { it !in assignments && it !in removed }.values
+        val previousOnly = previous.filterKeys { it !in assignments && it !in excluded }.values
 
         fun protectedPackages(): Set<String> = custom.filterTo(sortedSetOf()) { pkg ->
-            pkg !in removed && (pkg !in assignments || assignments[pkg] == previous[pkg] || pkg in missing)
+            pkg !in excluded && (pkg !in assignments || assignments[pkg] == previous[pkg] || pkg in missing)
         }
 
         /** Carry the original recipe forward even if only its rendered pixels are still available. */

@@ -61,6 +61,22 @@ class PackUpdateTest {
         assertTrue(PackUpdate.sinceSaved(visible, 0L) { error("Unknown save time") }.isEmpty())
     }
 
+    @Test fun explicitResetDoesNotRecoverTheLastSavedPickOrLoseTheOtherOne() {
+        val saved = listOf(SavedChoice("a", "pack", "first"), SavedChoice("b", "pack", "second"))
+        val packages = setOf("a", "b")
+        val reset = setOf("a")
+        // An opened theme has only export history. A saved recipe also has its original choices.
+        for (recipe in listOf(emptyList(), saved)) {
+            val plan = PackUpdate.Picks(packages, recipe, listOf(saved.last()), emptySet(), packages, reset)
+            assertTrue(plan.previousOnly.isEmpty())
+            assertFalse("a" in plan.protectedPackages())
+            plan.kept += plan.protectedPackages()
+            assertEquals(listOf(saved.last()), plan.choicesForSave())
+            val missing = PackUpdate.Picks(packages, recipe, emptyList(), emptySet(), packages, reset)
+            assertEquals(setOf("b"), missing.protectedPackages())
+        }
+    }
+
     @Test fun missingDrawableAndPrivateImageSurviveWithoutTheirSourcesWhileNewEditsWin() {
         val saved = listOf(SavedChoice("a", "old.pack", "removed"), SavedChoice.customImage("b", "local.png"),
             SavedChoice("c", "old.pack", "original"), SavedChoice("d", "old.pack", "deleted"))

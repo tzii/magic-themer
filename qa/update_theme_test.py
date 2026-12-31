@@ -138,6 +138,17 @@ def main():
     ui.await_text("QA Update 2")
     ui.screenshot("update-03-separate.png")
     ui.tap(ui.find("Save with new name"))
+    ui.await_text("Save copy", timeout=90)
+    ui.tap(ui.find("Cancel"))
+    ui.await_text("Save cancelled", contains=True)
+    assert theme(ui, DOCUMENTS, "QA Update v2.hnt") == before
+    # Cancelling the second preview must not leave the editor on a fresh name
+    # where the next save would bypass comparison and pick protection.
+    save(ui)
+    ui.await_text("Update “QA Update”?", timeout=90)
+    ui.tap(ui.find("Save separately"))
+    ui.await_text("QA Update 2")
+    ui.tap(ui.find("Save with new name"))
     ui.tap(ui.await_text("Save copy", timeout=90))
     save_as(ui)
     saved(ui)
@@ -286,6 +297,22 @@ def main():
     saved(ui, "Theme updated")
     assert files(ui, FOLDER) == ["QA Update v5 (1).hnt"], files(ui, FOLDER)
     print("PASS: an update never takes over the old file's path", flush=True)
+
+    # A second identical file becomes a cleanup target. If it changes while the
+    # preview is open, publishing to the first file would approve a stale update.
+    original = "QA Update v5 (1).hnt"
+    duplicate = "QA Update backup.hnt"
+    ui.adb("shell", f"cp '{FOLDER}/{original}' '{FOLDER}/{duplicate}'")
+    before = theme(ui, FOLDER, original)
+    save(ui)
+    ui.await_text("Update “QA Update”?", timeout=90)
+    ui.await_text(duplicate, contains=True)
+    ui.adb("shell", f"echo changed >> '{FOLDER}/{duplicate}'")
+    ui.tap(ui.find("Update"))
+    ui.await_text("changed or was removed", contains=True, timeout=90)
+    assert files(ui, FOLDER) == sorted([original, duplicate])
+    assert theme(ui, FOLDER, original) == before
+    print("PASS: a changed sibling stops the entire update", flush=True)
 
     crashes = ui.adb("logcat", "-d", "-b", "crash")
     assert PACKAGE not in crashes, crashes

@@ -23,6 +23,13 @@ internal class OverwriteRecovery(private val directory: File) {
         directory.listFiles().orEmpty().filter { it.name.startsWith("saving-") && it.name.endsWith(".part") }.forEach { it.delete() }
     }
 
+    /** A fallback picker can return a different existing file. Only a reviewed hash authorizes replacing it. */
+    fun prepareDestination(name: String?, size: Long?, knownHash: String?, open: () -> InputStream?): Copy? {
+        if (knownHash != null) return backup(name, size, knownHash, open)
+        requireEmpty(size, open)
+        return null
+    }
+
     /** Null means we read an empty new document. A missing stream never counts as empty. */
     fun backup(name: String?, size: Long?, knownHash: String?, open: () -> InputStream?): Copy? {
         if (size == 0L) {
