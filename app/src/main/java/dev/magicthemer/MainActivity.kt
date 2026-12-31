@@ -1559,7 +1559,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Choices and details that a save would capture, so an unchanged session needs no confirmation. */
-    private fun workFingerprint(): String {
+    private fun workFingerprint(title: String = titleInput.text.toString().trim()): String {
         val text = buildString {
             append("source ").append(document?.sourceSha256).append("\npack ").append(packData?.pack?.packageName)
             append("\napplied ").append(appliedPack?.pack?.packageName).append("\nwallpaper ").append(wallpaperFile)
@@ -1570,7 +1570,8 @@ class MainActivity : AppCompatActivity() {
             // Only when set, so work saved before these options existed still counts as saved.
             if (iconShape.isActive) append("\nshape ").append(iconShape.serialize())
             if (systemIcons != SystemIconStyle.PACK) append("\nsystem ").append(systemIcons.name)
-            listOf(titleInput, designerInput, briefInput).forEach { append("\ntext ").append(it.text.toString().trim()) }
+            append("\ntext ").append(title)
+            listOf(designerInput, briefInput).forEach { append("\ntext ").append(it.text.toString().trim()) }
         }
         return ThemeExportHistory.hex(MessageDigest.getInstance("SHA-256").digest(text.toByteArray()))
     }
@@ -1619,16 +1620,19 @@ class MainActivity : AppCompatActivity() {
      * files already holding this one and ask whether to update it or save a separate theme.
      * [renaming] is the file just saved, which should take the new name instead of staying behind.
      */
-    private fun exportTheme(renaming: ThemeCopies.Copy? = null, copyFrom: ReviewSource? = null, keepPicks: Boolean = true, unavailable: Boolean = false) {
-        val title = titleInput.text.toString().trim()
+    private fun exportTheme(
+        renaming: ThemeCopies.Copy? = null, copyFrom: ReviewSource? = null, keepPicks: Boolean = true,
+        unavailable: Boolean = false, title: String = titleInput.text.toString().trim(),
+    ) {
         if (title.isBlank()) { titleInput.error = getString(R.string.error_enter_theme_name); tabs.getTabAt(2)?.select(); return }
         val designer = designerInput.text.toString()
         val source = document
         // An unedited copy of an opened theme stays byte-identical, name included.
-        if (source != null && title == source.title.trim() && !hasThemeEdits(source)) { buildTheme(title, replacing = listOfNotNull(renaming)); return }
+        if (copyFrom == null && source != null && title == source.title.trim() && !hasThemeEdits(source)) { buildTheme(title, replacing = listOfNotNull(renaming)); return }
         val openedUri = vm.sourceUri.takeIf { source != null }
         val hasPack = (if (source == null) packData else appliedPack) != null
         val recipeId = vm.recipeId
+        val renamingCopy = renaming?.takeIf { vm.copyOnly }
         setBusy(true, getString(R.string.status_checking_name))
         vm.runBackground(R.string.error_build_failed) { vmRef, appCtx ->
             val found = vmRef.themeCopies.find(title, designer, openedUri).let { all ->
@@ -1638,21 +1642,10 @@ class MainActivity : AppCompatActivity() {
             }.let { all -> all.copy(own = all.own.filterNot { it.uri == renaming?.uri }) }
             val prompt = MainViewModel.NamePrompt(title, found, renaming)
             val saved = vmRef.savedThemes.all()
-            val earlier = found.own.firstOrNull()
-            val record = when {
-                earlier != null -> saved.firstOrNull { it.sha256 == earlier.sha256 }
-                source != null -> saved.firstOrNull { it.sha256 == source.sourceSha256 }
-                else -> saved.firstOrNull { it.id == recipeId } ?: saved.firstOrNull {
-                    it.title.trim() == title && it.designer.trim() == designer.trim()
-                }
-            }
             val baseline = when {
                 copyFrom != null -> copyFrom
-                !hasPack -> null
-                earlier != null -> ReviewSource(earlier, record)
-                source != null -> ReviewSource(null, record)
-                record != null -> ReviewSource(ThemeCopies.Copy(record.documentUri, record.sha256, record.fileName), record)
-                else -> null
+                renamingCopy != null -> ReviewSource(renamingCopy, saved.firstOrNull { it.sha256 == renamingCopy.sha256 })
+                else -> ReviewSource.find(found.own, saved, recipeId, title, designer, source?.sourceSha256, hasPack)
             }
             vmRef.dispatchUi { host ->
                 host.setBusy(false, "")
@@ -1682,7 +1675,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun stageReview(request: ReviewRequest) {
         val prompt = request.prompt
-        buildTheme(prompt.title, prompt.found.newestVersion, listOfNotNull(prompt.renaming) + prompt.found.own,
+        buildTheme(prompt.title, prompt.found.newestVersion, request.replacing,
             prompt.found.unreachable, request)
     }
 
@@ -1721,7 +1714,7 @@ class MainActivity : AppCompatActivity() {
         val currentPacks = packs.toList()
         val includeAll = wholePack.isChecked
         val sourceLabel = packData?.pack?.label ?: "Selected icons"
-        val fingerprint = workFingerprint()
+        val fingerprint = workFingerprint(title)
         // New themes keep the recipe that rebuilds them; an edited copy reopens from its file.
         val currentChoices = assignments.map { (pkg, choice) -> SavedChoice(pkg, choice.pack, choice.drawable) }
         val recipe = if (source != null) null else SavedRecipe(designer, brief, includeAll, styleUnmatched.isChecked, liveCalendar.isChecked,
@@ -2061,8 +2054,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun askForCopy(prompt: MainViewModel.NamePrompt, from: ReviewSource, keep: Boolean, unavailable: Boolean = false) {
         val message = getString(if (unavailable) R.string.review_unavailable else R.string.name_prompt_separate_message)
-        showCopyTitlePrompt(prompt, message, { status.setText(R.string.status_save_cancelled) }, null) {
-            exportTheme(copyFrom = from, keepPicks = keep, unavailable = unavailable)
+        showCopyTitlePrompt(prompt, message, { status.setText(R.string.status_save_cancelled) }, null) { name ->
+            exportTheme(copyFrom = from, keepPicks = keep, unavailable = unavailable, title = name)
         }
     }
 
@@ -2071,13 +2064,14 @@ class MainActivity : AppCompatActivity() {
         val request = review.request
         val prompt = request.prompt
         val found = prompt.found
-        val updating = found.own.isNotEmpty()
-        val conflict = !updating && (found.others.isNotEmpty() || request.source.saved?.let {
+        val updating = request.replacing.isNotEmpty()
+        val conflict = request.divergent || !updating && (found.others.isNotEmpty() || request.source.saved?.let {
             it.title.trim() == prompt.title && it.designer.trim() == designerInput.text.toString().trim()
         } == true)
         val warning = buildList {
-            if (updating) add(resources.getQuantityString(R.plurals.name_prompt_update_message, found.own.size,
-                found.own.joinToString("\n") { "• ${it.label}" }))
+            if (request.divergent) add(getString(R.string.review_different_copies))
+            if (updating) add(resources.getQuantityString(R.plurals.name_prompt_update_message, request.replacing.size,
+                request.replacing.joinToString("\n") { "• ${it.label}" }))
             if (found.others.isNotEmpty()) add(getString(R.string.name_prompt_update_others, found.others.joinToString(", ")))
             if (conflict) add(getString(R.string.review_copy_hint))
         }.joinToString("\n\n")
@@ -2159,7 +2153,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showCopyTitlePrompt(
         prompt: MainViewModel.NamePrompt, message: String, cancelled: () -> Unit, keepName: (() -> Unit)?,
-        save: () -> Unit = { exportTheme(prompt.renaming) },
+        save: (String) -> Unit = { titleInput.setText(it); exportTheme(prompt.renaming) },
     ) {
         val suggested = ThemeExportHistory.suggestUnusedTitle(prompt.title, prompt.found.titles)
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
@@ -2173,9 +2167,8 @@ class MainActivity : AppCompatActivity() {
             .setView(NestedScrollView(this).apply { addView(panel) })
             .setPositiveButton(R.string.action_save_new_name) { _, _ ->
                 vm.pendingNamePrompt = null
-                titleInput.setText(nameInput.text.toString().trim().ifBlank { suggested })
                 // The chosen name may be taken too, so it is checked like any other.
-                save()
+                save(nameInput.text.toString().trim().ifBlank { suggested })
             }
             .apply { if (keepName != null) setNeutralButton(R.string.action_keep_same_name) { _, _ -> keepName() } }
             .setNegativeButton(R.string.action_cancel) { _, _ -> cancelled() }
@@ -2318,18 +2311,26 @@ class MainActivity : AppCompatActivity() {
         }
         val replacements = vm.pendingReplacements
         val unreachable = vm.unreachableCopies
-        val themeTitle = titleInput.text.toString().trim()
-        val themeDesigner = designerInput.text.toString()
+        val editorTitle = titleInput.text.toString().trim()
+        val editorDesigner = designerInput.text.toString()
         beginTask(TASK_SAVE, getString(R.string.status_saving_file))
         background(R.string.error_save_failed) {
+            val pending = preferences.getString(PENDING_SAVED, null)?.let(SavedThemeLibrary::parse)
+            val themeTitle = pending?.title ?: editorTitle
+            val themeDesigner = pending?.designer ?: editorDesigner
             // The file this save writes over or takes the place of, when the user chose to update it.
             val updatingKey = (picked ?: folder?.replacing)?.let { ThemeCopies.documentKey(it.toString()) }
             val updating = replacements.firstOrNull { ThemeCopies.documentKey(it.uri) == updatingKey }
-            if (updating != null) ensure(themeCopies.isUnchanged(updating), R.string.error_update_changed, updating.label)
+            // A different folder or extension can make the reviewed file a cleanup
+            // target rather than the direct destination. Check both before writing.
+            replacements.forEach { ensure(themeCopies.isUnchanged(it), R.string.error_update_changed, it.label) }
             val expectedBytes = file.length()
             ensure(expectedBytes > 0, R.string.error_export_empty)
             ThemeEditor.checkExportLimits(file)
             val expectedHash = file.inputStream().use { verifiedHash(it, expectedBytes) }
+            if (pending != null && pending.sha256.isNotEmpty()) {
+                ensure(ThemeExportHistory.hex(expectedHash) == pending.sha256, R.string.error_update_changed, themeTitle)
+            }
             var verifiedName: String? = null
             // The picker hands back the existing file when the user confirms overwriting it. Keep a
             // private copy, so a failed save puts it back instead of leaving it truncated or deleted.
@@ -2490,6 +2491,7 @@ class MainActivity : AppCompatActivity() {
             }.joinToString("") { "\n\n$it" }
             val saved = ThemeCopies.Copy(destination.toString(), hashLabel, filename.orEmpty())
             ui {
+                if (vm.copyOnly) titleInput.setText(themeTitle)
                 pendingExport = null; vm.pendingReplacements = emptyList(); vm.unreachableCopies = emptyList(); persist()
                 setBusy(false, getString(R.string.status_verified_save, pendingReport, filename ?: getString(R.string.status_saved_file_fallback), expectedBytes))
                 MaterialAlertDialogBuilder(this).setTitle(if (updated) R.string.dialog_theme_updated_title else R.string.dialog_theme_saved_title)

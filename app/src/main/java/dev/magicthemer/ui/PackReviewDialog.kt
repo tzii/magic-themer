@@ -65,7 +65,7 @@ internal class PackReviewDialog(
 
     fun show(): AppCompatDialog {
         val prompt = review.request.prompt
-        val updating = prompt.found.own.isNotEmpty()
+        val updating = review.request.replacing.isNotEmpty()
         val panel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(color(Attr.colorSurface))

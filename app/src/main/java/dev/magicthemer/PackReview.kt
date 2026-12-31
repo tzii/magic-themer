@@ -8,13 +8,37 @@ import dev.magicthemer.theme.ThemeExportRecord
 import java.io.File
 
 /** Null file means the private working copy of the opened theme is the baseline. */
-internal data class ReviewSource(val file: ThemeCopies.Copy?, val saved: SavedTheme?)
+internal data class ReviewSource(val file: ThemeCopies.Copy?, val saved: SavedTheme?) {
+    companion object {
+        fun find(
+            own: List<ThemeCopies.Copy>, saved: List<SavedTheme>, recipeId: String?,
+            title: String, designer: String, openedHash: String?, hasPack: Boolean,
+        ): ReviewSource? {
+            // A plain edit of an opened file already retains its icons. A recipe rebuild
+            // starts from scratch, even when it contains only private images.
+            if (openedHash != null && !hasPack) return null
+            val recipe = saved.firstOrNull { it.id == recipeId }
+            val earlier = own.firstOrNull { it.sha256 == (openedHash ?: recipe?.sha256) } ?: own.firstOrNull()
+            if (earlier != null) return ReviewSource(earlier, saved.firstOrNull { it.sha256 == earlier.sha256 })
+            if (openedHash != null) return ReviewSource(null, saved.firstOrNull { it.sha256 == openedHash })
+            val record = recipe ?: saved.firstOrNull {
+                it.title.trim() == title && it.designer.trim() == designer.trim()
+            } ?: return null
+            return ReviewSource(ThemeCopies.Copy(record.documentUri, record.sha256, record.fileName), record)
+        }
+    }
+}
 
 internal data class ReviewRequest(
     val prompt: MainViewModel.NamePrompt,
     val source: ReviewSource,
     val keepPicks: Boolean,
-)
+) {
+    // One comparison cannot authorize deleting another version with different picks.
+    private val targets = listOfNotNull(prompt.renaming) + prompt.found.own
+    val divergent = targets.any { it.sha256 != source.file?.sha256 }
+    val replacing = if (divergent) emptyList() else targets
+}
 
 /** Nothing here is a pending save until the user accepts the preview. */
 internal data class StagedExport(
