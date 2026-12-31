@@ -396,8 +396,14 @@
     <string name="status_save_name_taken">%1$s already exists.</string>
     <string name="error_folder_unwritable">The save folder can\'t be written. Choose it again in Settings.</string>
     <string name="error_overwrite_backup">Magic Themer couldn\'t keep a safety copy of the file you chose to overwrite, so nothing was changed. Free some space or save with a new name.</string>
-    <string name="error_overwrite_restored">The file you chose to overwrite was put back as it was.</string>
-    <string name="error_overwrite_not_restored">The file you chose to overwrite couldn\'t be put back.</string>
+    <string name="error_overwrite_restored">The original contents were restored and verified.</string>
+    <string name="error_overwrite_not_restored">The original could not be restored and verified. Go to Settings → Recover original to save the private copy to a new file.</string>
+    <string name="action_recover_original">Recover original</string>
+    <string name="status_recovery_available">An earlier save left a private copy. Go to Settings → Recover original to save it to a new file.</string>
+    <string name="settings_recovery_note">Choose an original from an interrupted or failed save. Its private copy is removed only after the new file is verified.</string>
+    <string name="error_recovery_unavailable">This copy is no longer available. Check Settings for other saved originals.</string>
+    <string name="error_recovery_new_file">Choose a new, empty file. Your private copy is still available in Settings → Recover original.</string>
+    <string name="status_recovered_original">The original file was saved and verified.</string>
     <string name="notice_kept_both">The earlier file couldn\'t be replaced, so both are kept.</string>
     <string name="dialog_theme_updated_title">Theme updated</string>
     <string name="action_use_file_name">Use file name</string>

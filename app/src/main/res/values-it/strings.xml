@@ -399,8 +399,14 @@
     <string name="status_save_name_taken">%1$s esiste già.</string>
     <string name="error_folder_unwritable">Impossibile scrivere nella cartella di salvataggio. Sceglila di nuovo nelle Impostazioni.</string>
     <string name="error_overwrite_backup">Magic Themer non è riuscito a conservare una copia di sicurezza del file da sovrascrivere, quindi non è stato modificato nulla. Libera spazio o salva con un nuovo nome.</string>
-    <string name="error_overwrite_restored">Il file che avevi scelto di sovrascrivere è stato ripristinato com\'era.</string>
-    <string name="error_overwrite_not_restored">Non è stato possibile ripristinare il file che avevi scelto di sovrascrivere.</string>
+    <string name="error_overwrite_restored">Il contenuto originale è stato ripristinato e verificato.</string>
+    <string name="error_overwrite_not_restored">Non è stato possibile ripristinare e verificare il file originale. Vai in Impostazioni → Recupera originale per salvare la copia privata in un nuovo file.</string>
+    <string name="action_recover_original">Recupera originale</string>
+    <string name="status_recovery_available">È disponibile una copia privata di un salvataggio precedente. Vai in Impostazioni → Recupera originale per salvarla in un nuovo file.</string>
+    <string name="settings_recovery_note">Scegli un originale da un salvataggio interrotto o non riuscito. La copia privata viene rimossa solo dopo la verifica del nuovo file.</string>
+    <string name="error_recovery_unavailable">Questa copia non è più disponibile. Controlla se ci sono altri originali nelle Impostazioni.</string>
+    <string name="error_recovery_new_file">Scegli un nuovo file vuoto. La copia privata è ancora disponibile in Impostazioni → Recupera originale.</string>
+    <string name="status_recovered_original">Il file originale è stato salvato e verificato.</string>
     <string name="notice_kept_both">Non è stato possibile sostituire il file precedente, quindi sono stati conservati entrambi.</string>
     <string name="dialog_theme_updated_title">Tema aggiornato</string>
     <string name="action_use_file_name">Usa nome file</string>

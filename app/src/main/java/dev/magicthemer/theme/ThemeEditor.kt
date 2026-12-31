@@ -30,11 +30,13 @@ import org.xml.sax.helpers.DefaultHandler
 
 /** Edits ordinary local ZIP themes without extracting any archive paths. */
 object ThemeEditor {
+    const val MAX_OUTER_ENTRIES = 3_000
     const val MAX_ENTRIES = 20_000
     const val MAX_ARCHIVE_BYTES = 280L * 1024 * 1024
     const val MAX_EXPANDED_BYTES = 512L * 1024 * 1024
     const val MAX_MEMBER_BYTES = 240L * 1024 * 1024
-    const val MAX_METADATA_BYTES = 1024 * 1024
+    // HONOR's check is strict: a description of exactly 1 MiB is already too large.
+    const val MAX_METADATA_BYTES = 1024 * 1024 - 1
     const val MAX_ICON_BYTES = 512 * 1024
     const val MAX_PREVIEW_BYTES = 4 * 1024 * 1024
     private const val ICONS_PREVIEW = "preview/preview_icons_0.jpg"
@@ -42,9 +44,37 @@ object ThemeEditor {
     const val HOME_WALLPAPER = "wallpaper/home_wallpaper_0.jpg"
     const val UNLOCK_WALLPAPER = "wallpaper/unlock_wallpaper_0.jpg"
 
-    private val packagePattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)+")
+    private val activityPattern = Regex("[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_$][A-Za-z0-9_$]*)+")
     private val launcherAliasPattern = Regex(":[A-Z_]+\\.png")
     private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+
+    /** A cache from an earlier release may predate the current outer ZIP and metadata limits. */
+    internal fun checkExportLimits(file: File) {
+        if (file.length() !in 1..MAX_ARCHIVE_BYTES) throw NoticeException(Notice(Notice.Kind.THEME_FILE_TOO_LARGE))
+        ZipFile(file, StandardCharsets.UTF_8).use { zip ->
+            val entries = checkedEntries(zip, MAX_OUTER_ENTRIES)
+            val description = entries.firstOrNull { it.name == "description.xml" }
+                ?: throw NoticeException(Notice(Notice.Kind.THEME_NOT_A_THEME))
+            require(description.size in 1..MAX_METADATA_BYTES.toLong()) { "Theme metadata must be smaller than 1 MiB." }
+            val xml = ByteArrayOutputStream()
+            readEntry(zip, description, Budget(), xml, MAX_METADATA_BYTES.toLong())
+            parseMetadata(xml.toByteArray())
+            if (entries.none { it.name == "icons" }) throw NoticeException(Notice(Notice.Kind.THEME_NO_ICONS_MODULE))
+        }
+    }
+
+    /** Activity icons take precedence over package icons. Only remove known launcher activities
+     * that don't double as another installed app's icon or a shared entry point. */
+    internal fun removalTargets(packages: Set<String>, launchers: Map<String, List<String>>): Set<String> {
+        val result = packages.toMutableSet()
+        val otherActivities = launchers.filterKeys { it !in packages }.values.flatten().toHashSet()
+        packages.forEach { pkg ->
+            launchers[pkg].orEmpty().filterTo(result) { name ->
+                name !in launchers && name !in otherActivities && name.length <= 255 && activityPattern.matches(name)
+            }
+        }
+        return result
+    }
 
     /** [file] must be the app's private working copy; its contents are never changed. */
     fun open(file: File): ThemeDocument {
@@ -61,14 +91,14 @@ object ThemeEditor {
             var outerNames: Set<String> = emptySet()
             var iconsPreview: ByteArray? = null
             ZipFile(file, StandardCharsets.UTF_8).use { zip ->
-                val entries = checkedEntries(zip)
+                val entries = checkedEntries(zip, MAX_OUTER_ENTRIES)
                 outerNames = entries.map { it.name }.toSet()
                 if (entries.none { it.name == "description.xml" && !it.isDirectory }) throw NoticeException(Notice(Notice.Kind.THEME_NOT_A_THEME))
                 if (entries.none { it.name == "icons" && !it.isDirectory }) throw NoticeException(Notice(Notice.Kind.THEME_NO_ICONS_MODULE))
                 entries.forEach { entry ->
                     when (entry.name) {
                         "description.xml" -> {
-                            require(entry.size <= MAX_METADATA_BYTES) { "Theme metadata exceeds 1 MiB." }
+                            require(entry.size <= MAX_METADATA_BYTES) { "Theme metadata must be smaller than 1 MiB." }
                             val buffer = ByteArrayOutputStream(entry.size.toInt().coerceAtLeast(256))
                             readEntry(zip, entry, budget, buffer, MAX_METADATA_BYTES.toLong(), scratch, crc, prefixBuf)
                             description = buffer.toByteArray()
@@ -97,7 +127,7 @@ object ThemeEditor {
             var innerEntryCount = 0
             var hasLevelMasks = false
             ZipFile(cache, StandardCharsets.UTF_8).use { zip ->
-                val innerEntries = checkedEntries(zip)
+                val innerEntries = checkedEntries(zip, MAX_ENTRIES)
                 innerEntryCount = innerEntries.size
                 hasLevelMasks = innerEntries.any { it.name.startsWith(ThemeFallbackStyle.LEVEL_FOLDER) }
                 innerEntries.forEach { entry ->
@@ -219,7 +249,7 @@ object ThemeEditor {
             }
         }
         replacements.forEach { (name, png) ->
-            checkPackage(name)
+            require(name.length <= 255 && activityPattern.matches(name)) { "Invalid Android package name." }
             checkReplacementPng(name, png)
         }
         val activeFallback = fallbackStyle?.takeUnless { it.isEmpty }
@@ -239,7 +269,7 @@ object ThemeEditor {
             }
         }
         redrawnEntries.forEach { (name, png) -> checkReplacementPng(name, png) }
-        removedPackages.forEach(::checkPackage)
+        removedPackages.forEach { require(it.length <= 255 && activityPattern.matches(it)) }
         require(replacements.keys.intersect(removedPackages).isEmpty()) { "An icon cannot be replaced and removed at the same time." }
         require(!upgradeMinimalProfile || document.compatibilityRepairAvailable) { "Only the supported minimal legacy profile can use this compatibility conversion." }
         listOfNotNull(preview, iconsPreview, wallpaper).forEach { jpeg ->
@@ -255,9 +285,9 @@ object ThemeEditor {
         var addedLauncher: File? = null
         try {
             val innerExpandedBytes = if (editedIcons != null) rewriteIcons(document, editedIcons, replacements, removedPackages, replaceAllIcons, upgradeMinimalProfile, activeFallback, dynamicCalendar, removedFallbackEntries, redrawnEntries, supersedeAdaptive)
-                else ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { checkedEntries(it).sumOf { entry -> entry.size } }
+                else ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { checkedEntries(it, MAX_ENTRIES).sumOf { entry -> entry.size } }
             ZipFile(document.sourceFile, StandardCharsets.UTF_8).use { source ->
-                val entries = checkedEntries(source)
+                val entries = checkedEntries(source, MAX_OUTER_ENTRIES)
                 val originalXml = ByteArrayOutputStream().also {
                     readEntry(source, source.getEntry("description.xml"), Budget(), it, MAX_METADATA_BYTES.toLong())
                 }.toByteArray()
@@ -281,9 +311,9 @@ object ThemeEditor {
                     if (bumpVersion && versionFloor != null) {
                         ThemeMetadata.newestVersion(listOf(ThemeArchive.SCHEMA_VERSION, ThemeMetadata.bumpVersion(versionFloor)))?.let { updateMetadata(xml, "version", it) }
                     }
-                    serializeMetadata(xml)
+                    serializeMetadata(xml).also { parseMetadata(it) }
                 } else ThemeMetadata.patch(originalXml, metadataChanges).also { bytes ->
-                    require(bytes.size <= MAX_METADATA_BYTES) { "Edited metadata exceeds 1 MiB." }
+                    require(bytes.size <= MAX_METADATA_BYTES) { "Edited metadata must be smaller than 1 MiB." }
                     val checked = parseMetadata(bytes)
                     require(metadataChanges.all { (name, value) -> metadataText(checked, name) == value }) { "Edited metadata could not be preserved safely." }
                 }
@@ -333,7 +363,7 @@ object ThemeEditor {
                 changed.filterKeys { name -> entries.none { it.name == name } }.values.forEach { outputBytes += it.size }
                 require(outputBytes <= MAX_EXPANDED_BYTES - innerExpandedBytes) { "Edited theme data exceeds 512 MiB." }
                 val newOuterEntries = changed.keys.count { name -> entries.none { it.name == name } } + if (addedLauncher != null) 1 else 0
-                require(entries.size + newOuterEntries <= MAX_ENTRIES) { "Edited theme has too many entries." }
+                require(entries.size + newOuterEntries <= MAX_OUTER_ENTRIES) { "Edited theme exceeds $MAX_OUTER_ENTRIES outer entries." }
 
                 val changedMembers = linkedMapOf<String, ThemeZip.Content>()
                 changed.forEach { (name, bytes) -> changedMembers[name] = ThemeZip.Bytes(bytes) }
@@ -371,14 +401,14 @@ object ThemeEditor {
     ): Long {
         val budget = Budget()
         ZipFile(document.iconsFile, StandardCharsets.UTF_8).use { source ->
-            val entries = checkedEntries(source)
+            val entries = checkedEntries(source, MAX_ENTRIES)
             val existingNames = entries.mapTo(hashSetOf()) { it.name }
             val handled = hashSetOf<String>()
             var writtenCount = 0
             val changes = linkedMapOf<String, ThemeZip.Content>()
             val removedEntries = hashSetOf<String>()
             val extraAssets = linkedMapOf<String, ByteArray>()
-            val supersededPairs = supersedeAdaptive.filter(replacements::containsKey).flatMapTo(hashSetOf()) { listOf("$it/foreground.png", "$it/background.png") }
+            val superseded = if (replaceAll) replacements.keys else supersedeAdaptive.filterTo(linkedSetOf(), replacements::containsKey)
             extraAssets += redrawnEntries.filterKeys(existingNames::contains)
             fallbackStyle?.let { extraAssets += it.entries() }
             dynamicCalendar?.let { calendar ->
@@ -394,6 +424,7 @@ object ThemeEditor {
             }
             entries.forEach { entry ->
                 val name = iconPackage(entry.name).takeUnless { entry.isDirectory }
+                val adaptive = adaptivePackage(entry.name)
                 when {
                     extraAssets.containsKey(entry.name) -> {
                         val bytes = extraAssets.getValue(entry.name)
@@ -416,7 +447,9 @@ object ThemeEditor {
                         removedEntries.add(entry.name)
                     }
                     fallbackStyle?.replacesLevelMasks == true && entry.name.startsWith(ThemeFallbackStyle.LEVEL_FOLDER) -> removedEntries.add(entry.name)
-                    entry.name in supersededPairs -> removedEntries.add(entry.name)
+                    // A kept icon whose replacement failed must retain its layers. Explicit
+                    // removal and replacing the entire icon set also apply to adaptive-only apps.
+                    adaptive != null && (replaceAll || adaptive in removed || adaptive in superseded) -> removedEntries.add(entry.name)
                     name != null && name in removed -> removedEntries.add(entry.name)
                     name != null && replacements.containsKey(name) -> {
                         val bytes = replacements.getValue(name)
@@ -436,7 +469,7 @@ object ThemeEditor {
                 writtenCount++
             }
             // HONOR looks for a flat icon at the top level, so one only stored deeper can't stand in for the removed pair.
-            supersedeAdaptive.filter { name ->
+            superseded.filter { name ->
                 name in handled && "$name.png" !in existingNames && ("$name/foreground.png" in existingNames || "$name/background.png" in existingNames)
             }.forEach { name ->
                 budget.add(replacements.getValue(name).size.toLong())
@@ -463,8 +496,8 @@ object ThemeEditor {
         return budget.total
     }
 
-    private fun checkedEntries(zip: ZipFile): List<ZipEntry> {
-        require(zip.size() <= MAX_ENTRIES) { "Archive contains more than $MAX_ENTRIES entries." }
+    private fun checkedEntries(zip: ZipFile, maxEntries: Int): List<ZipEntry> {
+        require(zip.size() <= maxEntries) { "Archive contains more than $maxEntries entries." }
         val seen = hashSetOf<String>()
         return zip.entries().asSequence().map { entry ->
             val name = entry.name
@@ -518,14 +551,17 @@ object ThemeEditor {
         return prefixCount
     }
 
+    /** Only the two layer names directly under a launcher package, never nested module artwork. */
+    private fun adaptivePackage(path: String): String? {
+        val layer = path.substringAfter('/', "")
+        if (layer != "foreground.png" && layer != "background.png") return null
+        return path.substringBefore('/').takeIf { it.length <= 255 && activityPattern.matches(it) }
+    }
+
     private fun iconPackage(path: String): String? {
         if (path.startsWith("dynamic_icons/")) return null
         if (!path.endsWith(".png")) return null
-        return path.substringAfterLast('/').removeSuffix(".png").takeIf { it.length <= 255 && packagePattern.matches(it) }
-    }
-
-    private fun checkPackage(name: String) {
-        require(name.length <= 255 && packagePattern.matches(name)) { "Invalid Android package name." }
+        return path.substringAfterLast('/').removeSuffix(".png").takeIf { it.length <= 255 && activityPattern.matches(it) }
     }
 
     /** The name, designer and version in a theme's validated `description.xml`. */
@@ -534,7 +570,7 @@ object ThemeEditor {
     }
 
     private fun parseMetadata(bytes: ByteArray): Document {
-        require(bytes.size <= MAX_METADATA_BYTES) { "Theme metadata exceeds 1 MiB." }
+        require(bytes.size <= MAX_METADATA_BYTES) { "Theme metadata must be smaller than 1 MiB." }
         val text = StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
             .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
         require(!Regex("<!\\s*(DOCTYPE|ENTITY)", RegexOption.IGNORE_CASE).containsMatchIn(text)) { "Theme XML cannot contain a DTD or entity declaration." }
@@ -571,12 +607,19 @@ object ThemeEditor {
         reader.contentHandler = object : DefaultHandler() {
             private var depth = 0
             private var count = 0
+            private var textLength = 0
+            override fun characters(ch: CharArray, start: Int, length: Int) {
+                if (depth == 0) return
+                textLength += length
+                require(textLength <= 5_000) { "Theme XML text exceeds 5,000 characters." }
+            }
             override fun startElement(uri: String?, localName: String?, qName: String?, attributes: Attributes?) {
+                textLength = 0
                 depth++
                 count++
                 require(depth <= 64 && count <= MAX_ENTRIES) { "Theme XML is too deeply nested or contains too many elements." }
             }
-            override fun endElement(uri: String?, localName: String?, qName: String?) { depth-- }
+            override fun endElement(uri: String?, localName: String?, qName: String?) { depth--; textLength = 0 }
         }
         reader.parse(InputSource(StringReader(text.removePrefix("\uFEFF"))))
     }
@@ -633,7 +676,7 @@ object ThemeEditor {
                 setOutputProperty(OutputKeys.ENCODING, "UTF-8")
                 setOutputProperty(OutputKeys.INDENT, "no")
             }.transform(DOMSource(document), StreamResult(buffer))
-        }.toByteArray().also { require(it.size <= MAX_METADATA_BYTES) { "Edited metadata exceeds 1 MiB." } }
+        }.toByteArray().also { require(it.size <= MAX_METADATA_BYTES) { "Edited metadata must be smaller than 1 MiB." } }
     }
 
     private fun checkText(value: String, max: Int, label: String, allowBlank: Boolean = true) {

@@ -169,6 +169,7 @@ class MainActivity : AppCompatActivity() {
     private val savedThemes get() = vm.savedThemes
     private val saveFolder get() = vm.saveFolder
     private val themeCopies get() = vm.themeCopies
+    private val recovery get() = vm.recovery
     private val wallpaperDir get() = vm.wallpaperDir
     private val savedPreviewDir get() = vm.savedPreviewDir
     private val customIconsDir get() = vm.customIconsDir
@@ -823,6 +824,8 @@ class MainActivity : AppCompatActivity() {
         val currentWallpaper = wallpaperFile
         val currentCustomIcons = choices.values.filter { it.isCustomImage }.mapTo(hashSetOf()) { it.drawable }
         background {
+            recovery.cleanIncomplete()
+            val hasRecovery = recovery.pending().isNotEmpty()
             runCatching { cleanupLibraryFiles(currentWallpaper, currentCustomIcons) }
             val restoredSource = cachedImport(sourceName)
             val restoredExport = workingExport(pendingName)
@@ -856,7 +859,7 @@ class MainActivity : AppCompatActivity() {
                 restoreSession()
                 fillDefaultCredits()
                 persist()
-                setBusy(false, warning.ifBlank {
+                setBusy(false, if (hasRecovery) getString(R.string.status_recovery_available) else warning.ifBlank {
                     when {
                         interrupted != null -> interrupted
                         restored != null -> getString(R.string.status_theme_opened_ready)
@@ -1692,7 +1695,9 @@ class MainActivity : AppCompatActivity() {
         val designer = designerInput.text.toString()
         val brief = briefInput.text.toString()
         val format = extension
-        val removed = removedPackages.toSet()
+        val removed = if (source != null && removedPackages.isNotEmpty())
+            ThemeEditor.removalTargets(removedPackages, apps.associate { it.packageName to it.activities })
+        else removedPackages.toSet()
         val replaceAll = source != null && appliedPack != null && replaceIcons.isChecked
         val repair = source?.compatibilityRepairAvailable == true && repairCompatibility.isChecked
         val refresh = source != null && !repair && refreshPreview.isChecked && source.iconEntries.isNotEmpty()
@@ -2017,13 +2022,13 @@ class MainActivity : AppCompatActivity() {
         if (earlier == null) saveToFolder(folder, name) else saveExport(null, FolderSave(folder, name, Uri.parse(earlier.uri)))
     }
 
-    private fun launchPicker(name: String) {
+    private fun launchPicker(name: String, requestCode: Int = SAVE_THEME) {
         val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
             putExtra(Intent.EXTRA_TITLE, name)
         }
         @Suppress("DEPRECATION")
-        runCatching { startActivityForResult(intent, SAVE_THEME) }.onFailure { status.setText(R.string.status_picker_unavailable) }
+        runCatching { startActivityForResult(intent, requestCode) }.onFailure { status.setText(R.string.status_picker_unavailable) }
     }
 
     override fun onResume() {
@@ -2094,7 +2099,7 @@ class MainActivity : AppCompatActivity() {
         val singleUri = data?.data?.toString()
         val allUris = (clipUris + listOfNotNull(singleUri)).distinct()
         val result = MainViewModel.DocumentResult(requestCode, resultCode, singleUri ?: clipUris.firstOrNull(), allUris)
-        if (!initialized && requestCode in setOf(OPEN_THEME, SAVE_THEME, PICK_WALLPAPER, CHOOSE_FOLDER, PICK_CUSTOM_ICON, PICK_MULTIPLE_CUSTOM_ICONS, PICK_AI_GRID)) {
+        if (!initialized && requestCode in setOf(OPEN_THEME, SAVE_THEME, RECOVER_DOCUMENT, PICK_WALLPAPER, CHOOSE_FOLDER, PICK_CUSTOM_ICON, PICK_MULTIPLE_CUSTOM_ICONS, PICK_AI_GRID)) {
             deferredDocumentResult = result
             return
         }
@@ -2141,13 +2146,20 @@ class MainActivity : AppCompatActivity() {
             if (resultCode == Activity.RESULT_OK && uri != null) useSaveFolder(uri)
             return
         }
+        if (requestCode == RECOVER_DOCUMENT) {
+            val key = preferences.getString(RECOVERY_SELECTION, null)
+            preferences.edit().remove(RECOVERY_SELECTION).apply()
+            if (resultCode == Activity.RESULT_OK && uri != null) recoverDocument(key, uri)
+            else status.setText(R.string.status_recovery_available)
+            return
+        }
         if (requestCode != SAVE_THEME) return
         if (resultCode != Activity.RESULT_OK || uri == null) { status.setText(R.string.status_save_cancelled); return }
         saveExport(uri, null)
     }
 
     /** Where a folder save goes: a new document named [name], replacing [replacing] when the user chose to. */
-    private data class FolderSave(val tree: Uri, val name: String, val replacing: Uri?)
+    private data class FolderSave(val tree: Uri, val name: String, val replacing: Uri?, val confirmedHash: String? = null)
 
     /** Save straight into the chosen folder, asking first before replacing a file with the same name. */
     private fun saveToFolder(tree: Uri, name: String) {
@@ -2155,7 +2167,8 @@ class MainActivity : AppCompatActivity() {
         setBusy(true, getString(R.string.status_saving_file))
         vm.runBackground(R.string.error_save_failed) { vmRef, _ ->
             runCatching { vmRef.saveFolder.removeStalePartials(tree) }
-            val existing = runCatching { vmRef.saveFolder.find(tree, name) }.getOrNull()
+            val existing = vmRef.saveFolder.find(tree, name)
+            val confirmedHash = existing?.let(vmRef.themeCopies::replacementHash)
             val folderName = vmRef.saveFolder.displayName(tree).orEmpty()
             // Another version of this theme can't be replaced under its own file name: HONOR Themes
             // would delete the new file. The folder gives the new one a free name instead.
@@ -2163,7 +2176,7 @@ class MainActivity : AppCompatActivity() {
                 ?.needsNewFileFor(export?.let { runCatching { ThemeFileInfo.read(it) }.getOrNull() }) == true
             vmRef.dispatchUi { host ->
                 if (existing == null || keepBoth) { host.saveExport(null, FolderSave(tree, name, null)); return@dispatchUi }
-                val prompt = MainViewModel.ReplacePrompt(tree.toString(), name, existing.toString(), folderName)
+                val prompt = MainViewModel.ReplacePrompt(tree.toString(), name, existing.toString(), folderName, checkNotNull(confirmedHash))
                 vmRef.pendingReplacePrompt = prompt
                 host.setBusy(false, host.getString(R.string.status_save_name_taken, name))
                 host.showReplacePrompt(prompt)
@@ -2178,7 +2191,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage(getString(R.string.dialog_replace_message, prompt.name, prompt.folderName))
             .setPositiveButton(R.string.action_replace) { _, _ ->
                 vm.pendingReplacePrompt = null
-                saveExport(null, FolderSave(tree, prompt.name, existing))
+                saveExport(null, FolderSave(tree, prompt.name, existing, prompt.sha256))
             }
             .setNeutralButton(R.string.action_keep_both) { _, _ ->
                 vm.pendingReplacePrompt = null
@@ -2217,17 +2230,25 @@ class MainActivity : AppCompatActivity() {
             val updating = replacements.firstOrNull { ThemeCopies.documentKey(it.uri) == updatingKey }
             if (updating != null) ensure(themeCopies.isUnchanged(updating), R.string.error_update_changed, updating.label)
             val expectedBytes = file.length()
-            var expectedHash = byteArrayOf()
+            ensure(expectedBytes > 0, R.string.error_export_empty)
+            ThemeEditor.checkExportLimits(file)
+            val expectedHash = file.inputStream().use { verifiedHash(it, expectedBytes) }
             var verifiedName: String? = null
             // The picker hands back the existing file when the user confirms overwriting it. Keep a
             // private copy, so a failed save puts it back instead of leaving it truncated or deleted.
-            val overwriteBackup = picked?.let(::backupOverwrittenDocument)
+            val overwriteBackup = picked?.let { backupOverwrittenDocument(it, updating?.sha256) }
             var destination = picked ?: runCatching { saveFolder.create(folder!!.tree, folder.name) }.getOrNull()
                 ?: throw failure(R.string.error_folder_unwritable)
+            if (picked == null) {
+                // A provider returning the original document instead of a new sibling must not
+                // enter the cleanup path that deletes a failed, newly created destination.
+                ensure(ThemeCopies.documentKey(destination.toString()) != updatingKey && emptyDocument(destination),
+                    R.string.error_folder_unwritable)
+            }
             // HONOR Themes deletes a file whose theme got a higher version under the same name, so an
             // overwritten file with an older version of this theme moves to a new name before it changes.
             val exported = ThemeFileInfo.read(file)
-            val overwritten = overwriteBackup?.let { runCatching { ThemeFileInfo.read(it) }.getOrNull() }
+            val overwritten = overwriteBackup?.let { runCatching { ThemeFileInfo.read(it.file) }.getOrNull() }
             var previousName: String? = null
             if (picked != null && exported != null && overwritten?.needsNewFileFor(exported) == true) {
                 val oldName = savedDocumentInfo(picked).first
@@ -2239,7 +2260,7 @@ class MainActivity : AppCompatActivity() {
                 if (moved) previousName = oldName
                 else {
                     // Nothing has been written yet, so the earlier file is still intact.
-                    overwriteBackup.delete()
+                    overwriteBackup.file.delete()
                     if (pickerName == null) throw failure(R.string.error_overwrite_same_theme, oldName ?: exported.title)
                     ui {
                         setBusy(false, getString(R.string.status_choose_new_file))
@@ -2249,10 +2270,10 @@ class MainActivity : AppCompatActivity() {
                     return@background
                 }
             }
+            var folderBackup: OverwriteRecovery.Copy? = null
             var replaced = false
             var keptBoth = false
             try {
-                ensure(expectedBytes > 0, R.string.error_export_empty)
                 // ACTION_CREATE_DOCUMENT initially exposes an empty .hnt. Drop that
                 // extension while writing, then publish the verified file by rename,
                 // like moving a completed export into the Themes folder. An overwritten
@@ -2264,23 +2285,28 @@ class MainActivity : AppCompatActivity() {
                 }?.let { "$it.${file.nameWithoutExtension}.partial" }
                 // Replacing needs a rename after the new file is verified, and a provider that
                 // created a separate document; otherwise both are kept and the user is told.
-                val replacing = folder?.replacing?.takeIf { stagedName != null && it != destination }
-                keptBoth = folder?.replacing != null && replacing == null
                 val stagedUri = stagedName?.let { name ->
                     runCatching { DocumentsContract.renameDocument(contentResolver, destination, name) }.getOrNull()
                 }
+                val replacing = folder?.replacing?.takeIf { stagedUri != null }
+                keptBoth = folder?.replacing != null && replacing == null
                 if (stagedUri != null) destination = stagedUri
-                expectedHash = file.inputStream().use { verifiedHash(it, expectedBytes) }
                 // "wt": plain "w" does not truncate on some providers, leaving an overwritten file's old tail.
                 val stream = contentResolver.openOutputStream(destination, "wt") ?: throw failure(R.string.error_location_unwritable)
                 val writtenBytes = stream.use { output -> file.inputStream().use { it.copyTo(output, 32 * 1024) } }
                 ensure(writtenBytes == expectedBytes, R.string.error_saved_length)
                 verifySavedDocument(destination, expectedBytes, expectedHash)
                 if (stagedUri != null) {
-                    // Only a verified file takes the old one's place.
-                    if (replacing != null) replaced = if (updating != null) themeCopies.delete(updating)
-                        else runCatching { DocumentsContract.deleteDocument(contentResolver, replacing) }.getOrDefault(false)
-                    if (replacing != null && !replaced) keptBoth = true
+                    // Reclaiming the exact name requires removing the old document before the
+                    // final rename. Keep a recoverable original until that rename verifies too.
+                    if (replacing != null && updating == null) {
+                        val target = checkNotNull(folder)
+                        val hash = checkNotNull(target.confirmedHash)
+                        ensure(saveFolder.find(target.tree, target.name) == replacing, R.string.error_update_changed, target.name)
+                        folderBackup = backupOverwrittenDocument(replacing, hash)
+                        replaced = themeCopies.delete(ThemeCopies.Copy(replacing.toString(), hash, target.name))
+                        keptBoth = !replaced
+                    }
                     // An update keeps the free name the folder gave it: taking over the old file's name
                     // would put a higher version at a path HONOR Themes already knows.
                     val finalName = if (replaced && updating == null) folder!!.name else checkNotNull(requestedName)
@@ -2291,15 +2317,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 verifiedName = savedDocumentInfo(destination).first
                 if (stagedUri != null) ensure(verifiedName?.endsWith(".${file.extension}", ignoreCase = true) == true, R.string.error_filename_not_restored)
+                // Version updates use a different name, so the original can stay until publication.
+                if (replacing != null && updating != null) keptBoth = !themeCopies.delete(updating)
             } catch (failure: Throwable) {
-                // A new destination was just created for this save; the imported source
-                // and private working export remain untouched. After a replace, the new
-                // file is the only copy left; keep it. An overwritten file gets its old bytes back.
+                // Only newly created destinations are disposable. A picker overwrite can
+                // roll back in place. A folder replacement may have lost its original URI.
                 val cleanup = when {
+                    folderBackup != null -> getString(R.string.error_overwrite_not_restored)
                     replaced -> getString(R.string.error_replace_incomplete, folder?.name.orEmpty())
                     overwriteBackup != null -> {
-                        val restored = restoreOverwritten(destination, overwriteBackup)
-                        if (restored) previousName?.let { name -> runCatching { DocumentsContract.renameDocument(contentResolver, destination, name) } }
+                        val target = previousName?.let { name ->
+                            runCatching { DocumentsContract.renameDocument(contentResolver, destination, name) }.getOrNull()
+                        } ?: destination
+                        val restored = restoreOverwritten(target, overwriteBackup)
                         getString(if (restored) R.string.error_overwrite_restored else R.string.error_overwrite_not_restored)
                     }
                     runCatching { DocumentsContract.deleteDocument(contentResolver, destination) }.getOrDefault(false) -> getString(R.string.error_destination_removed)
@@ -2312,9 +2342,9 @@ class MainActivity : AppCompatActivity() {
                     else -> failure.message?.let { "$it." } ?: getString(R.string.error_saved_unreadable)
                 }
                 throw UserFailure(getString(R.string.error_save_verification, detail, cleanup), failure)
-            } finally {
-                overwriteBackup?.delete()
             }
+            overwriteBackup?.file?.delete()
+            folderBackup?.file?.delete()
             val filename = verifiedName?.takeIf { it.isNotBlank() }
             val suffix = ".${file.extension}"
             val filenameWarning = when {
@@ -2390,29 +2420,51 @@ class MainActivity : AppCompatActivity() {
         copies.forEach { put(JSONObject().put("uri", it.uri).put("sha256", it.sha256).put("label", it.label)) }
     }.toString()
 
-    /** A private copy of [uri]'s current bytes, or null when it is empty (a document the picker just created). */
-    private fun backupOverwrittenDocument(uri: Uri): File? {
-        val size = runCatching {
-            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-                if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
-            }
-        }.getOrNull()
-        if (size == 0L) return null
-        val backup = File(cacheDir, OVERWRITE_BACKUP)
-        val copied = try {
-            contentResolver.openInputStream(uri)?.use { input -> backup.outputStream().use { input.copyTo(it, 32 * 1024) } } ?: 0L
-        } catch (error: Exception) {
-            // Nothing has been written yet, so the user's file is still intact.
-            backup.delete(); throw failure(R.string.error_overwrite_backup)
+    private fun documentSize(uri: Uri): Long? = runCatching {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0).takeIf { it >= 0 } else null
         }
-        if (copied > 0L) return backup
-        backup.delete(); return null
-    }
+    }.getOrNull()
 
-    private fun restoreOverwritten(target: Uri, backup: File): Boolean = runCatching {
-        checkNotNull(contentResolver.openOutputStream(target, "wt")).use { output -> backup.inputStream().use { it.copyTo(output, 32 * 1024) } }
+    private fun emptyDocument(uri: Uri): Boolean = runCatching {
+        recovery.requireEmpty(documentSize(uri)) { contentResolver.openInputStream(uri) }
         true
     }.getOrDefault(false)
+
+    private fun backupOverwrittenDocument(uri: Uri, knownHash: String?): OverwriteRecovery.Copy? = try {
+        recovery.backup(savedDocumentInfo(uri).first, documentSize(uri), knownHash) { contentResolver.openInputStream(uri) }
+    } catch (_: Exception) {
+        throw failure(R.string.error_overwrite_backup)
+    }
+
+    private fun restoreOverwritten(target: Uri, backup: OverwriteRecovery.Copy): Boolean =
+        recovery.restore(backup, { contentResolver.openOutputStream(target, "wt") }, { contentResolver.openInputStream(target) })
+
+    private fun showRecovery(copies: List<OverwriteRecovery.Copy>) {
+        val dates = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM)
+        val labels = copies.map { "${it.name}\n${dates.format(Date(it.file.lastModified()))}" }
+        MaterialAlertDialogBuilder(this).setTitle(R.string.action_recover_original)
+            .setItems(labels.toTypedArray()) { _, index ->
+                val copy = copies[index]
+                preferences.edit().putString(RECOVERY_SELECTION, copy.file.name).apply()
+                launchPicker(copy.name, RECOVER_DOCUMENT)
+            }
+            .setNegativeButton(R.string.action_cancel, null).show()
+    }
+
+    private fun recoverDocument(key: String?, uri: Uri) {
+        setBusy(true, getString(R.string.status_saving_file))
+        background(R.string.error_save_failed) {
+            val copy = recovery.pending().firstOrNull { it.file.name == key }
+            val result = when {
+                copy == null -> R.string.error_recovery_unavailable
+                !emptyDocument(uri) -> R.string.error_recovery_new_file
+                restoreOverwritten(uri, copy) -> R.string.status_recovered_original
+                else -> R.string.error_overwrite_not_restored
+            }
+            ui { setBusy(false, getString(result)) }
+        }
+    }
 
     private fun savedDocumentInfo(uri: Uri): Pair<String?, Int> = runCatching {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, DocumentsContract.Document.COLUMN_FLAGS), null, null, null)?.use { cursor ->
@@ -4866,6 +4918,14 @@ class MainActivity : AppCompatActivity() {
             askEachTime.visibility = if (tree == null) View.GONE else View.VISIBLE
         }
         showFolder()
+        val copies = recovery.pending()
+        if (copies.isNotEmpty()) {
+            panel.addView(label(getString(R.string.settings_recovery_note), 13f, muted = true))
+            panel.addView(button(getString(R.string.action_recover_original), outlined = true) {
+                settingsDialog?.dismiss()
+                showRecovery(copies)
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
         sectionHeading(panel, getString(R.string.settings_section_about))
         val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull().orEmpty()
         panel.addView(label(getString(R.string.settings_about_text, version), 13f, muted = true))
@@ -5749,7 +5809,7 @@ class MainActivity : AppCompatActivity() {
         private const val PENDING_PREVIEW = "pending.jpg"
         /** The " (1)" a file picker adds to a name that is taken. */
         private val COPY_NUMBER = Regex("""\s*\(\d+\)$""")
-        private const val OVERWRITE_BACKUP = "overwrite-backup.tmp"
+        private const val RECOVERY_SELECTION = "recoverySelection"
         private const val MAX_WALLPAPER_PACKS = 24
         private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 
@@ -5761,6 +5821,7 @@ class MainActivity : AppCompatActivity() {
         private const val PICK_CUSTOM_ICON = 104
         private const val PICK_MULTIPLE_CUSTOM_ICONS = 105
         private const val PICK_AI_GRID = 106
+        private const val RECOVER_DOCUMENT = 107
         const val ACTION_IMPORT_SHARED_ICON = "dev.magicthemer.action.IMPORT_SHARED_ICON"
         const val ACTION_IMPORT_SHARED_ICONS = "dev.magicthemer.action.IMPORT_SHARED_ICONS"
         private const val AI_SHARE_MODE_SINGLE = "single"

@@ -90,7 +90,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             val packStyle: AiIconPromptFormatter.PackStyleProfile,
         ) : PendingCustomDialog
     }
-    data class ReplacePrompt(val treeUri: String, val name: String, val existingUri: String, val folderName: String)
+    data class ReplacePrompt(val treeUri: String, val name: String, val existingUri: String, val folderName: String, val sha256: String)
     /** Asks what to do about [found]; [renaming] is this app's just-saved file that takes the new [title] with it. */
     data class NamePrompt(val title: String, val found: ThemeCopies.Found, val renaming: ThemeCopies.Copy?)
     private data class PendingUiAction(val onDiscard: () -> Unit, val block: (MainActivity) -> Unit)
@@ -100,6 +100,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     val repository = IconPackRepository(application)
     val preferences = application.getSharedPreferences("builder", Context.MODE_PRIVATE)
     val exportHistory = ThemeExportHistory(File(application.filesDir, "export-history.tsv"))
+    internal val recovery = OverwriteRecovery(File(application.noBackupFilesDir, "overwrite-recovery"))
     val savedThemes = SavedThemeLibrary(File(application.filesDir, "saved-themes.tsv"))
     val saveFolder = SaveFolder(application, preferences)
     val themeCopies = ThemeCopies(application, savedThemes, exportHistory, saveFolder)
