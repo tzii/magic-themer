@@ -132,6 +132,7 @@ def editor_checks(ui, out, fixture, original_hash, report):
     # 0.8 added switches above the button, so scroll back up to the title field.
     ui.edit(ui.header_control("QA Edited"), "QA Merged")
     ui.tap(ui.find("Save theme copy"))
+    ui.tap(ui.await_text("Save copy", timeout=180))
     ui.save_document()
     dismiss_saved(ui)
     merged = pull(ui, out, "QA Merged.hnt")

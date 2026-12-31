@@ -247,6 +247,7 @@ def main():
     ui.tap(ui.reveal("Apply whole pack to theme"))
     assert ui.reveal("Replace existing icon set").get("checked") == "false"
     ui.tap(ui.await_enabled("Save theme copy", timeout=180))
+    ui.tap(ui.await_text("Save copy", timeout=180))
     merged, merged_verification = save_as(ui, output, "QA V4 Merged-edited.hnt")
     report["merged"] = verify_merge(working, merged, output)
     report["merged"]["verification"] = merged_verification

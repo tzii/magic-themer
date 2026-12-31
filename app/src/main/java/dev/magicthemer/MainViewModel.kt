@@ -148,6 +148,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
     var pendingPickerName: String? = null
     var pendingReplacePrompt: ReplacePrompt? = null
     var pendingNamePrompt: NamePrompt? = null
+    var pendingReview: PackReview? = null
+    var recipeId: String? = null
+    var copyOnly = false
     /** Files the working export replaces once it is saved and verified, as the user agreed. */
     var pendingReplacements: List<ThemeCopies.Copy> = emptyList()
     /** Earlier saves of the working export's theme this app can no longer reach, mentioned after saving. */
@@ -287,6 +290,8 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
             runCatching { pendingUiActions.removeFirst().onDiscard() }
         }
         worker.shutdownNow()
+        pendingReview?.close()
+        pendingReview = null
         document?.let(ThemeEditor::close)
         document = null
         super.onCleared()

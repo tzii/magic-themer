@@ -64,6 +64,7 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 - **Non-destructive `.hnt` editing** — opens existing ordinary `.hnt` themes to edit icons, name, designer, and description while keeping wallpapers, fonts, and other modules intact. Saves a new copy of themes from elsewhere; for themes you made with Magic Themer, it offers to update them instead. File names are HONOR-safe (`[0-9A-Za-z_ ]`), and updates raise the version so HONOR Themes refreshes.
 - **Config-change resilient exports** — retained `MainViewModel` state keeps active exports, imports, saves, and pending folder-replace prompts alive across folding/unfolding, dark mode, rotation, font scale, and locale changes.
 - **In-app "Report result" (zero telemetry)** — generates a transparent plain-text compatibility report you review and choose to copy, share, or open as a prefilled GitHub issue.
+- **Review icon changes** — use **Saved themes → Edit again → Save theme**, or apply a pack to an opened theme and save a copy. Compare static package icons side by side for installed apps and saved picks. **Keep my picks** starts on for known choices, including ones whose original image or drawable disappeared. Turn it off to preview the current sources. **Save separately** gives the copy its own name. If the verified file is inaccessible, the app explains why it cannot compare the icons.
 - **Verified exports & honest limits** — reads saved themes back to verify byte length and SHA-256 checksum; flags builds HONOR cannot theme (renamed `resources.arsc` packages and `shortcut`/`.cts` exclusions).
 - **Adaptive, multilingual & private** — English and Italian translations, light and dark themes, responsive layouts for foldables, tablets, and landscape, ~2.1 MB APK, zero internet permission.
 
@@ -99,7 +100,7 @@ If a save fails, Magic Themer tries to restore and verify the original contents.
 
 - Ground-truth loader behavior and live tests verified on **HONOR Magic V5, MagicOS 11.0.0.136 (EEA / Android 17)** (previously also tested on MagicOS 10.0.0.168 EU). Community device reports across more HONOR models are welcome via **Menu → Report result** (no telemetry; you review and send the report yourself).
 - Icons are exported as non-blank `192 × 192` px PNGs. Pack fallback masks/backgrounds and live calendar icons can be toggled in the **Theme** tab; dynamic clocks are exported as static icons.
-- Apps installed *after* a theme is applied keep their stock icon until you re-apply the theme in HONOR Themes.
+- Apps installed *after* a theme is applied keep their stock icon until you re-apply the theme in HONOR Themes. Open a saved theme to see recent installs based on their first install date. Magic Themer knows when it saved the file, but cannot tell when it was applied.
 - HONOR's framework (`HwThemeManagerImpl.updateIconCache`) skips apps whose `resources.arsc` package differs from their installed package name, and any package/activity name containing `"shortcut"` or `".cts"`. Magic Themer flags these under **HONOR can't theme**.
 - HONOR themes one icon per app package, so apps with multiple launcher activities share one icon.
 - New fonts, lock screens, and system UI can't be created; imported ones are preserved when editing an existing theme.

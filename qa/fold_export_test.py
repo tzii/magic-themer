@@ -51,6 +51,7 @@ def main():
         # Fold back while the export runs; it must still reach the save picker.
         ui.tap(ui.find("Save theme copy"))
         resize(ui, FOLDED)
+        ui.tap(ui.await_text("Save copy", timeout=180))
         ui.save_document()
         ui.await_text("Theme saved", timeout=45)
         ui.tap(ui.find("Done"))

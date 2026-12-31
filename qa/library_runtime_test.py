@@ -134,20 +134,21 @@ def main():
     ui.start()
     ui.await_enabled("Save theme", timeout=120)
 
-    # Saving the same name through the picker, which reopens in HONOR/Themes. The folder grant is
-    # gone, so the earlier file can't be updated and the new version gets its own name. Every theme left in the folder must be a complete archive, and the
+    # A lost folder grant cannot provide a verified comparison. Save under a distinct theme
+    # name, leaving the old file untouched. Every archive must be complete, and the
     # private safety copy of an overwritten file must be gone.
     ui.tap(ui.await_enabled("Save theme"))
+    ui.await_text("Comparison unavailable", contains=True, timeout=90)
+    ui.tap(ui.await_text("Save with new name"))
     ui.await_text("Save", timeout=90)
     ui.tap(ui.await_text("Save"))
     if first_text(ui, ("Theme saved", "Replace", "Overwrite", "OK"), timeout=20) != "Theme saved":
         ui.screenshot("library-05-overwrite.png")
         tap_text(ui, "Replace", "Overwrite", "OK")
     ui.await_text("Theme saved", timeout=90)
-    ui.await_text("can no longer reach an earlier save: QA Library v2.hnt", contains=True)
     ui.tap(ui.find("Done"))
     files = folder_files(ui)
-    assert files == [UPDATED, "QA Library v3.hnt"], files
+    assert files == ["QA Library 2.hnt", UPDATED], files
     for name in files:
         entries = theme_entries(ui, name)
         assert "wallpaper/home_wallpaper_0.jpg" in entries, name

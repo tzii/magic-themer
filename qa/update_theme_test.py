@@ -4,6 +4,7 @@ Emulator only. Needs the debug app and the QA icon pack; clears the app and its 
 from pathlib import Path
 import argparse
 import hashlib
+import io
 import xml.etree.ElementTree as ET
 import zipfile
 
@@ -32,6 +33,12 @@ def theme(ui, folder, name):
         metadata = ET.fromstring(archive.read("description.xml"))
     version = tuple(int(part) for part in metadata.findtext("version").split("."))
     return metadata.findtext("title"), version, hashlib.sha256(target.read_bytes()).hexdigest()
+
+
+def settings_icon(ui, folder, name):
+    theme(ui, folder, name)
+    with zipfile.ZipFile(ui.output / "pulled.hnt") as archive, zipfile.ZipFile(io.BytesIO(archive.read("icons"))) as icons:
+        return icons.read("com.android.settings.png")
 
 
 def saved(ui, title="Theme saved"):
@@ -106,9 +113,12 @@ def main():
     save(ui)
     ui.await_text("Update “QA Update”?", timeout=60)
     ui.await_text("QA Update.hnt", contains=True)
+    ui.await_text("No changes to these icons.")
+    initial = theme(ui, DOCUMENTS, "QA Update.hnt")
     ui.screenshot("update-01-prompt.png")
     ui.tap(ui.find("Cancel"))
     ui.await_text("Save cancelled", contains=True)
+    assert theme(ui, DOCUMENTS, "QA Update.hnt") == initial
     save(ui)
     ui.await_text("Update “QA Update”?", timeout=60)
     ui.tap(ui.find("Update"))
@@ -128,6 +138,7 @@ def main():
     ui.await_text("QA Update 2")
     ui.screenshot("update-03-separate.png")
     ui.tap(ui.find("Save with new name"))
+    ui.tap(ui.await_text("Save copy", timeout=90))
     save_as(ui)
     saved(ui)
     assert files(ui, DOCUMENTS) == ["QA Update 2.hnt", "QA Update v2.hnt"], files(ui, DOCUMENTS)
@@ -249,10 +260,19 @@ def main():
     ui.await_text("can't confirm it made: HONOR/Themes/QA Other phone.hnt", contains=True)
     ui.await_text("Save separately")
     ui.screenshot("update-06-folder.png")
+    picked = settings_icon(ui, DOCUMENTS, "QA Update v3.hnt")
+    keep = ui.await_text("Keep my picks")
+    assert keep.get("checked") == "true"
+    ui.tap(keep)
+    ui.await_text("Picks being replaced or removed", contains=True, timeout=90)
+    assert settings_icon(ui, DOCUMENTS, "QA Update v3.hnt") == picked
+    ui.tap(ui.find("Keep my picks"))
+    ui.await_text("Picks kept", contains=True, timeout=90)
     ui.tap(ui.find("Update"))
     saved(ui, "Theme updated")
     assert files(ui, FOLDER) == ["QA Other phone.hnt", "QA Update v4.hnt"], files(ui, FOLDER)
     assert theme(ui, FOLDER, "QA Other phone.hnt") == foreign
+    assert settings_icon(ui, FOLDER, "QA Update v4.hnt") == picked
     ui.adb("shell", f"rm -f '{FOLDER}/QA Other phone.hnt'")
     assert not any(name.startswith("QA Update v") for name in files(ui, DOCUMENTS)), files(ui, DOCUMENTS)
     assert theme(ui, FOLDER, "QA Update v4.hnt")[1] > new[1]
