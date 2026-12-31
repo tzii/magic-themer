@@ -6,8 +6,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Intent
-import android.content.pm.ActivityInfo
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -44,6 +42,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDialog
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -83,6 +82,7 @@ import dev.magicthemer.icons.SuggestionReason
 import dev.magicthemer.theme.IconImageProcessor
 import dev.magicthemer.theme.IconShapeStyle
 import dev.magicthemer.theme.IconShaper
+import dev.magicthemer.theme.PackUpdate
 import dev.magicthemer.theme.ThemeArchive
 import dev.magicthemer.theme.ThemeDocument
 import dev.magicthemer.theme.ThemeDynamicAssets
@@ -104,6 +104,8 @@ import dev.magicthemer.theme.SpooledIcons
 import dev.magicthemer.theme.SystemIconRecolor
 import dev.magicthemer.theme.SystemIconStyle
 import dev.magicthemer.ui.AiStyleSheetRenderer
+import dev.magicthemer.ui.PackReviewDialog
+import dev.magicthemer.ui.ReviewAction
 import dev.magicthemer.ui.CustomIconImage
 import dev.magicthemer.ui.WallpaperImage
 import androidx.core.content.pm.PackageInfoCompat
@@ -144,6 +146,11 @@ class MainActivity : AppCompatActivity() {
         /** The phone's own icon in a light or dark version; [pack] stands in when it can't be read. */
         data class SystemIcon(override val packageName: String, val style: SystemIconStyle, val pack: PackIcon?) : RenderCandidate {
             override val artworkKey: String get() = "system:$packageName"
+        }
+
+        /** A previous choice with no new pack match. */
+        data class SavedIcon(override val packageName: String) : RenderCandidate {
+            override val artworkKey: String get() = "saved:$packageName"
         }
 
         /** An opened theme's own icon, which a new shape has to redraw. */
@@ -320,6 +327,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var formatInput: MaterialAutoCompleteTextView
     private lateinit var wallpaperImage: ImageView
     private lateinit var wallpaperSummary: TextView
+    private var reviewDialog: AppCompatDialog? = null
     private lateinit var wallpaperChoose: MaterialButton
     private lateinit var wallpaperRemove: MaterialButton
 
@@ -337,6 +345,8 @@ class MainActivity : AppCompatActivity() {
             pendingPickerName = savedInstanceState?.getString("pendingPickerName") ?: preferences.getString("pendingPickerName", null)
             vm.pendingReplacements = readReplacements(preferences.getString("pendingReplacements", null))
             vm.sourceUri = preferences.getString("sourceUri", null)
+            vm.recipeId = preferences.getString("recipeId", null)
+            vm.copyOnly = preferences.getBoolean("copyOnly", false)
             selectedTab = savedInstanceState?.getInt("tab") ?: preferences.getInt("tab", 0)
             appFilter = savedInstanceState?.getInt("appFilter") ?: preferences.getInt("appFilter", FILTER_ALL)
             originalIcons = savedInstanceState?.getBoolean("originalIcons") ?: preferences.getBoolean("originalIcons", false)
@@ -379,7 +389,8 @@ class MainActivity : AppCompatActivity() {
                 deferredDocumentResult?.let { result -> deferredDocumentResult = null; handleDocumentResult(result) }
                 val replacePrompt = vm.pendingReplacePrompt
                 val namePrompt = vm.pendingNamePrompt
-                if (replacePrompt != null) showReplacePrompt(replacePrompt)
+                if (vm.pendingReview != null) showPackReview(checkNotNull(vm.pendingReview))
+                else if (replacePrompt != null) showReplacePrompt(replacePrompt)
                 else if (namePrompt != null) showNamePrompt(namePrompt)
                 else if (pendingPickerName != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) launchSavePicker()
                 else if (vm.pendingCustomDialog != null) restorePendingCustomDialog()
@@ -875,58 +886,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun discoverApps(): List<ApplicationTarget> {
-        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val rows = if (Build.VERSION.SDK_INT >= 33) packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
-        else { @Suppress("DEPRECATION") packageManager.queryIntentActivities(intent, 0) }
-        // The query already omits disabled components. ActivityInfo.enabled is only the
-        // manifest default, so it would hide launcher aliases enabled at runtime, the
-        // usual way apps switch icons, and those apps would never be counted.
-        val kinds = mediaCategories()
-        return rows.filter { it.activityInfo?.applicationInfo?.enabled == true }
-            .groupBy { it.activityInfo.packageName }.map { (pkg, matches) ->
-                val info = matches.first().activityInfo
-                ApplicationTarget(pkg, info.applicationInfo.loadLabel(packageManager).toString(), matches.map { it.activityInfo.name }.distinct(),
-                    iconResourcePackage(info), declaredCategories(info.applicationInfo) + kinds[pkg].orEmpty(),
-                    systemApp = info.applicationInfo.flags and (ApplicationInfo.FLAG_SYSTEM or ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0)
-            }.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.label })
-    }
-
-    private fun declaredCategories(info: ApplicationInfo): Set<AppCategory> {
-        @Suppress("DEPRECATION")
-        val game = info.flags and ApplicationInfo.FLAG_IS_GAME != 0
-        return setOfNotNull(AppCategory.fromAndroid(info.category), AppCategory.GAMES.takeIf { game })
-    }
-
-    /** Media players reveal their kind through the intents they handle, even without a declared category. */
-    private fun mediaCategories(): Map<String, Set<AppCategory>> {
-        fun activities(intent: Intent) = if (Build.VERSION.SDK_INT >= 33) packageManager.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(0))
-            else { @Suppress("DEPRECATION") packageManager.queryIntentActivities(intent, 0) }
-        fun viewers(type: String) = runCatching {
-            activities(Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://$packageName/media"), type))
-                .mapNotNullTo(hashSetOf()) { it.activityInfo?.packageName }
-        }.getOrDefault(emptySet())
-        val browsers = runCatching {
-            val intent = Intent("android.media.browse.MediaBrowserService")
-            (if (Build.VERSION.SDK_INT >= 33) packageManager.queryIntentServices(intent, PackageManager.ResolveInfoFlags.of(0))
-            else { @Suppress("DEPRECATION") packageManager.queryIntentServices(intent, 0) }).mapNotNullTo(hashSetOf()) { it.serviceInfo?.packageName }
-        }.getOrDefault(emptySet())
-        val video = viewers("video/*")
-        val result = HashMap<String, MutableSet<AppCategory>>()
-        video.forEach { result.getOrPut(it) { hashSetOf() } += AppCategory.VIDEO }
-        // A player that opens both is usually a video player; audio-only handlers and media browsers play music.
-        (viewers("audio/*") - video + browsers).forEach { result.getOrPut(it) { hashSetOf() } += AppCategory.MUSIC }
-        return result
-    }
-
-    /** The package HONOR's theme engine compares with the installed package; null if unknown. */
-    private fun iconResourcePackage(info: ActivityInfo): String? {
-        val icon = info.iconResource
-        // Only the app's own resource table can carry a renamed package.
-        if (icon == 0 || icon ushr 24 != 0x7f) return null
-        return runCatching { packageManager.getResourcesForApplication(info.applicationInfo).getResourcePackageName(icon) }.getOrNull()
-    }
-
     private fun refreshPacks() {
         val previous = packData?.pack?.packageName
         val previousApplied = appliedPack?.pack?.packageName
@@ -985,6 +944,7 @@ class MainActivity : AppCompatActivity() {
                 host.selectedPackPackages = data.mappings.mapTo(hashSetOf()) { it.packageName }
                 if (host.document == null) {
                     vmRef.lastExportedIconCount = 0; vmRef.lastExportedPackLabel = ""
+                    vmRef.recipeId = null
                     host.restoreSession()
                 }
                 host.fillDefaultCredits()
@@ -1569,6 +1529,7 @@ class MainActivity : AppCompatActivity() {
                 ui(onDiscard = { ThemeEditor.close(imported); copy.delete() }) {
                     saveSession()
                     val old = document
+                    vm.recipeId = null
                     vm.sourceUri = uri.toString()
                     document = imported; appliedPack = null; choices.clear(); removedPackages.clear()
                     vm.lastExportedIconCount = 0; vm.lastExportedPackLabel = ""
@@ -1636,6 +1597,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun newTheme() {
+        vm.recipeId = null
         val old = document
         document = null; vm.sourceUri = null; appliedPack = null; choices.clear(); removedPackages.clear()
         importedCustomizations.clear(); importedHistoryMatched = false
@@ -1657,7 +1619,7 @@ class MainActivity : AppCompatActivity() {
      * files already holding this one and ask whether to update it or save a separate theme.
      * [renaming] is the file just saved, which should take the new name instead of staying behind.
      */
-    private fun exportTheme(renaming: ThemeCopies.Copy? = null) {
+    private fun exportTheme(renaming: ThemeCopies.Copy? = null, copyFrom: ReviewSource? = null, keepPicks: Boolean = true, unavailable: Boolean = false) {
         val title = titleInput.text.toString().trim()
         if (title.isBlank()) { titleInput.error = getString(R.string.error_enter_theme_name); tabs.getTabAt(2)?.select(); return }
         val designer = designerInput.text.toString()
@@ -1665,6 +1627,8 @@ class MainActivity : AppCompatActivity() {
         // An unedited copy of an opened theme stays byte-identical, name included.
         if (source != null && title == source.title.trim() && !hasThemeEdits(source)) { buildTheme(title, replacing = listOfNotNull(renaming)); return }
         val openedUri = vm.sourceUri.takeIf { source != null }
+        val hasPack = (if (source == null) packData else appliedPack) != null
+        val recipeId = vm.recipeId
         setBusy(true, getString(R.string.status_checking_name))
         vm.runBackground(R.string.error_build_failed) { vmRef, appCtx ->
             val found = vmRef.themeCopies.find(title, designer, openedUri).let { all ->
@@ -1672,10 +1636,36 @@ class MainActivity : AppCompatActivity() {
                 if (source == null || !ThemeIdentity(source.title, source.designer, "").isSameTheme(title, designer) || all.own.isNotEmpty() || all.others.isNotEmpty()) all
                 else all.copy(others = listOf(appCtx.getString(R.string.name_prompt_opened_theme)))
             }.let { all -> all.copy(own = all.own.filterNot { it.uri == renaming?.uri }) }
+            val prompt = MainViewModel.NamePrompt(title, found, renaming)
+            val saved = vmRef.savedThemes.all()
+            val earlier = found.own.firstOrNull()
+            val record = when {
+                earlier != null -> saved.firstOrNull { it.sha256 == earlier.sha256 }
+                source != null -> saved.firstOrNull { it.sha256 == source.sourceSha256 }
+                else -> saved.firstOrNull { it.id == recipeId } ?: saved.firstOrNull {
+                    it.title.trim() == title && it.designer.trim() == designer.trim()
+                }
+            }
+            val baseline = when {
+                copyFrom != null -> copyFrom
+                !hasPack -> null
+                earlier != null -> ReviewSource(earlier, record)
+                source != null -> ReviewSource(null, record)
+                record != null -> ReviewSource(ThemeCopies.Copy(record.documentUri, record.sha256, record.fileName), record)
+                else -> null
+            }
             vmRef.dispatchUi { host ->
                 host.setBusy(false, "")
-                if (found.own.isEmpty() && found.others.isEmpty()) host.buildTheme(title, found.newestVersion, listOfNotNull(renaming), found.unreachable)
-                else MainViewModel.NamePrompt(title, found, renaming).let { prompt -> vmRef.pendingNamePrompt = prompt; host.showNamePrompt(prompt) }
+                when {
+                    // A copy must have an unused identity, even if the user retypes the original title.
+                    copyFrom != null && (found.own.isNotEmpty() || found.others.isNotEmpty() || title in found.titles) ->
+                        host.askForCopy(prompt, copyFrom, keepPicks, unavailable)
+                    unavailable -> host.buildTheme(title, copyOnly = true)
+                    baseline != null -> host.stageReview(ReviewRequest(prompt, baseline, keepPicks))
+                    found.own.isEmpty() && found.others.isEmpty() ->
+                        host.buildTheme(title, found.newestVersion, listOfNotNull(renaming), found.unreachable)
+                    else -> { vmRef.pendingNamePrompt = prompt; host.showNamePrompt(prompt) }
+                }
             }
         }
     }
@@ -1690,7 +1680,16 @@ class MainActivity : AppCompatActivity() {
             wallpaperFile?.takeIf(::isPrivateName) != null || designerInput.text.toString() != source.designer || briefInput.text.toString() != source.briefInfo
     }
 
-    private fun buildTheme(title: String, versionFloor: String? = null, replacing: List<ThemeCopies.Copy> = emptyList(), unreachable: List<String> = emptyList()) {
+    private fun stageReview(request: ReviewRequest) {
+        val prompt = request.prompt
+        buildTheme(prompt.title, prompt.found.newestVersion, listOfNotNull(prompt.renaming) + prompt.found.own,
+            prompt.found.unreachable, request)
+    }
+
+    private fun buildTheme(
+        title: String, versionFloor: String? = null, replacing: List<ThemeCopies.Copy> = emptyList(),
+        unreachable: List<String> = emptyList(), review: ReviewRequest? = null, copyOnly: Boolean = false,
+    ) {
         val source = document
         val designer = designerInput.text.toString()
         val brief = briefInput.text.toString()
@@ -1701,7 +1700,7 @@ class MainActivity : AppCompatActivity() {
         val replaceAll = source != null && appliedPack != null && replaceIcons.isChecked
         val repair = source?.compatibilityRepairAvailable == true && repairCompatibility.isChecked
         val refresh = source != null && !repair && refreshPreview.isChecked && source.iconEntries.isNotEmpty()
-        val base = if (source == null) packData else appliedPack
+        val currentPack = if (source == null) packData else appliedPack
         val includeStyle = styleUnmatched.isChecked
         val includeLiveCalendar = liveCalendar.isChecked
         val shape = iconShape
@@ -1718,15 +1717,15 @@ class MainActivity : AppCompatActivity() {
             selectedPackPackages.isNotEmpty() -> source.iconEntries.keys.filterTo(hashSetOf()) { it in installedPackages && it !in selectedPackPackages }
             else -> emptySet()
         }
-        val exportApps = apps.toList()
-        val exportPacks = packs.toList()
+        val currentApps = apps.toList()
+        val currentPacks = packs.toList()
         val includeAll = wholePack.isChecked
         val sourceLabel = packData?.pack?.label ?: "Selected icons"
         val fingerprint = workFingerprint()
         // New themes keep the recipe that rebuilds them; an edited copy reopens from its file.
+        val currentChoices = assignments.map { (pkg, choice) -> SavedChoice(pkg, choice.pack, choice.drawable) }
         val recipe = if (source != null) null else SavedRecipe(designer, brief, includeAll, styleUnmatched.isChecked, liveCalendar.isChecked,
-            assignments.map { (pkg, choice) -> SavedChoice(pkg, choice.pack, choice.drawable) }, removed, wallpaperFile, wallpaperLabel, shape, systemStyle)
-        val basePack = (if (source == null) packData else appliedPack)?.pack
+            currentChoices, removed, wallpaperFile, wallpaperLabel, shape, systemStyle)
         // HONOR Themes only refreshes a theme it knows when the version rises.
         val knownVersion = ThemeMetadata.newestVersion(listOfNotNull(versionFloor, preferences.getString("exportVersion:$title", null)))
         val nextVersion = if (knownVersion == null) ThemeArchive.SCHEMA_VERSION
@@ -1734,10 +1733,33 @@ class MainActivity : AppCompatActivity() {
         beginTask(TASK_EXPORT, getString(R.string.status_preparing_theme))
         // Capture zero MainActivity references inside this worker closure so a destroyed Activity
         // undergoing config change can be GC'd immediately during large exports.
-        vm.runBackground(R.string.error_build_failed) { vmRef, appCtx ->
+        vm.runExport(review, source) { vmRef, appCtx, before ->
             val workDir = vmRef.themeWorkDir
+            val exportApps = if (review == null) currentApps else appCtx.discoverApps()
+            val exportPacks = if (review == null) currentPacks else vmRef.repository.discover()
+            val base = if (review == null || currentPack == null) currentPack else {
+                // The pack may have updated while the editor was open.
+                vmRef.repository.clearResourceCache()
+                val pack = exportPacks.firstOrNull { it.packageName == currentPack.pack.packageName }
+                    ?: throw userFailure(appCtx, R.string.status_saved_pack_missing)
+                vmRef.repository.load(pack)
+            }
+            val basePack = base?.pack
+            val previous = review?.source?.saved?.recipe
+            val picks = before?.let {
+                val history = vmRef.exportHistory.find(it.sourceSha256, it.iconsSha256)
+                PackUpdate.Picks(history?.customizedPackages.orEmpty(), previous?.choices.orEmpty(),
+                    currentChoices, removed, it.iconEntries.keys)
+            }
             val wallpaper = wallpaperSource?.let { file -> if (file.isFile) file.readBytes() else throw userFailure(appCtx, R.string.error_wallpaper_missing) }
-            val chosenIcons = buildExportCandidates(vmRef, appCtx, base, assignments, exportApps, exportPacks, includeAll, source != null, removed, systemStyle, keptCustomIcons)
+            val selected = buildExportCandidates(vmRef, appCtx, base, assignments, exportApps, exportPacks, includeAll,
+                source != null, removed, systemStyle, keptCustomIcons, picks)
+            val eligible = picks?.protectedPackages().orEmpty()
+            val protected = if (review?.keepPicks == true) eligible else emptySet()
+            val chosenIcons = if (protected.isEmpty()) selected else {
+                val byPackage = selected.associateBy { it.packageName }
+                protected.map { byPackage[it] ?: RenderCandidate.SavedIcon(it) } + selected.filterNot { it.packageName in protected }
+            }
             checkCondition(appCtx, source != null || chosenIcons.isNotEmpty(), R.string.error_no_icons_selected)
             val replacements = if (source != null) SpooledIcons(workDir) else null
             val keptEntries = if (source != null && !replaceAll) source.iconEntries.keys - removed else emptySet()
@@ -1853,7 +1875,18 @@ class MainActivity : AppCompatActivity() {
             try {
                 candidates.forEachIndexed { index, candidate ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                    when (candidate) {
+                    val pkg = candidate.packageName
+                    if (pkg in protected) {
+                        // Read one verified PNG at a time. Never feed an already shaped pick through the same mask twice.
+                        val original = checkNotNull(ThemeEditor.readIcon(checkNotNull(before), pkg))
+                        if (shape.isActive && (source != null || previous?.iconShape != shape)) {
+                            val bitmap = decodeThemePngBytes(original, ICON_SIZE)
+                            checkCondition(appCtx, bitmap != null && addRendered(pkg, bitmap), R.string.error_no_icons_readable)
+                        } else acceptEncodedIcon(pkg, original)
+                        if (pkg !in stored) throw NoticeException(Notice(Notice.Kind.THEME_ICON_LIMIT))
+                        picks!!.kept += pkg
+                    } else when (candidate) {
+                        is RenderCandidate.SavedIcon -> error("Unprotected saved icon")
                         is RenderCandidate.PackIcon -> if (!addPackIcon(candidate)) missing++
                         is RenderCandidate.SystemIcon -> {
                             val bitmap = renderSystemIcon(appCtx.packageManager, candidate.packageName, candidate.style, ICON_SIZE)
@@ -1862,9 +1895,8 @@ class MainActivity : AppCompatActivity() {
                         }
                         is RenderCandidate.KeptIcon -> if (!addKeptIcon(candidate.packageName)) missing++
                         is RenderCandidate.CustomImage -> {
-                            val pngFile = File(vmRef.customIconsDir, candidate.fileName)
-                            val png = if (isPrivateName(candidate.fileName) && pngFile.isFile) runCatching { pngFile.readBytes() }.getOrNull() else null
-                            if (png == null || !isValidPngBytes(png) || png.size > ThemeArchive.MAX_ICON_BYTES) {
+                            val png = readCustomPng(vmRef, candidate.fileName)
+                            if (png == null) {
                                 missing++
                             } else if (shape.isActive || fillsSliderMasks) {
                                 val bitmap = decodeThemePngBytes(png, ICON_SIZE)
@@ -1874,6 +1906,7 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                     }
+                    if (pkg in assignments && pkg !in stored) picks?.missing?.add(pkg)
                     // When the new artwork can't be used, the old icon stays and needs the new shape as well.
                     if (shape.isActive && candidate !is RenderCandidate.KeptIcon && candidate.packageName in keptEntries && candidate.packageName !in stored) addKeptIcon(candidate.packageName)
                     if (index % 20 == 0) vmRef.postStatus(appCtx.getString(R.string.status_rendering_icons, index + 1, candidates.size))
@@ -1883,7 +1916,8 @@ class MainActivity : AppCompatActivity() {
                 vmRef.postStatus(appCtx.getString(R.string.status_packaging_theme))
                 val packStyle = if (includeStyle) buildFallbackStyleAsset(vmRef.repository, appCtx, base) else null
                 val fallbackStyle = if (shape.isActive) buildShapedFallback(appCtx, shape, packStyle, base?.fallbackStyle?.scale ?: 1f) else packStyle
-                val dynamicCalendar = (if (includeLiveCalendar) buildDynamicCalendarAsset(vmRef.repository, appCtx, base, exportApps.mapTo(hashSetOf()) { it.packageName }, removed, assignments, shape) else null)
+                val protectsCalendar = protected.any { it in setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar") }
+                val dynamicCalendar = (if (includeLiveCalendar && !protectsCalendar) buildDynamicCalendarAsset(vmRef.repository, appCtx, base, exportApps.mapTo(hashSetOf()) { it.packageName }, removed, assignments, shape) else null)
                 val redrawnCalendar = if (shape.isActive && source != null && dynamicCalendar == null) reshapedCalendar(appCtx, source, shape) else emptyMap()
                 if (source != null && !replaceAll) previewPackages.filter { it !in previewIcons && it !in removed }.forEach { pkg ->
                     if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -1928,18 +1962,12 @@ class MainActivity : AppCompatActivity() {
                         bumpVersion = title == source.title.trim() || knownVersion != null, removedFallbackEntries = blankFallbackNames, versionFloor = knownVersion,
                         redrawnEntries = redrawnCalendar, supersedeAdaptive = stored)
                 }
-                (if (source == null) nextVersion else ThemeFileInfo.read(output)?.version)?.takeIf { it.isNotBlank() }?.let { version ->
-                    vmRef.preferences.edit().putString("exportVersion:$title", version).apply()
-                }
-                // Every new icon replaces an earlier choice, whether it came from a pack or a system app.
-                val finalCustomized = (priorCustomizations - removed - stored) + assignments.keys.filter(stored::contains)
-                val ownHash = runCatching {
-                    val (archiveSha, iconsSha) = ThemeExportHistory.hashExport(output)
-                    // A byte-identical copy of someone else's theme doesn't make the original ours to replace.
-                    if (source != null && archiveSha == source.sourceSha256 && !vmRef.exportHistory.hasArchive(archiveSha)) return@runCatching ""
-                    vmRef.exportHistory.record(ThemeExportRecord(archiveSha, iconsSha, title, base?.pack?.packageName, finalCustomized))
-                    archiveSha
-                }.getOrDefault("")
+                val finalCustomized = (priorCustomizations - removed - stored) +
+                    (assignments.keys - picks?.missing.orEmpty()).filter(stored::contains) + picks?.kept.orEmpty()
+                val (archiveSha, iconsSha) = ThemeExportHistory.hashExport(output)
+                // A byte-identical copy of someone else's theme doesn't make the original ours to replace.
+                val history = if (source != null && archiveSha == source.sourceSha256 && !vmRef.exportHistory.hasArchive(archiveSha)) null
+                    else ThemeExportRecord(archiveSha, iconsSha, title, basePack?.packageName, finalCustomized)
                 val count = if (source == null || replaceAll) writtenIcons else (source.iconEntries.keys - removed + replacements!!.keys).size
                 // Read back what was written: an edited copy's version depends on the opened theme's.
                 val writtenVersion = ThemeFileInfo.read(output)?.version.orEmpty()
@@ -1950,7 +1978,7 @@ class MainActivity : AppCompatActivity() {
                     sameName -> ThemeDynamicAssets.sanitizeHonorFilenameStem(title) + " edited"
                     else -> ThemeDynamicAssets.sanitizeHonorFilenameStem(title)
                 }
-                val calendarSuppressedByUser = setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar").any { it in removed || it in assignments }
+                val calendarSuppressedByUser = protectsCalendar || setOf("com.hihonor.calendar", "com.android.calendar", "com.huawei.calendar").any { it in removed || it in assignments }
                 val reportParts = buildList {
                     add(appCtx.resources.getQuantityString(R.plurals.report_icons_saved, count, count))
                     when {
@@ -1970,35 +1998,101 @@ class MainActivity : AppCompatActivity() {
                     if (source != null && !repair && preview != null) add(appCtx.getString(R.string.report_preview_refreshed))
                     if (wallpaper != null) add(appCtx.getString(R.string.report_wallpaper_included))
                 }
-                // Saved themes list it once the save is verified, with a small copy of its preview.
-                runCatching {
-                    val pendingPreview = File(vmRef.savedPreviewDir, PENDING_PREVIEW)
-                    val listPreview = (preview ?: source?.iconsPreview)?.let(::encodeSavedThumbnail)
-                    if (listPreview != null) pendingPreview.writeBytes(listPreview) else pendingPreview.delete()
-                }
+                val savedRecipe = if (picks != null) recipe?.copy(choices = picks.choicesForSave()) else recipe
                 val pendingRecord = SavedTheme(UUID.randomUUID().toString(), 0L, title, "", "", 0L, count, format,
-                    basePack?.packageName, basePack?.label, basePack?.let { vmRef.packVersion(it.packageName) }, recipe,
-                    designer = designer, sha256 = ownHash)
-                val report = reportParts.joinToString("; ") + "."
-                vmRef.lastExportedIconCount = count
-                vmRef.lastExportedPackLabel = sourceLabel
-                vmRef.dispatchUi(onClearedDiscard = { output.delete() }) { host ->
-                    host.pendingExport?.let(::File)?.takeIf(host::isWorkingExport)?.delete()
-                    host.pendingExport = output.absolutePath; host.pendingReport = report
-                    vmRef.preferences.edit().putString(PENDING_FINGERPRINT, fingerprint)
-                        .putString(PENDING_SAVED, SavedThemeLibrary.format(pendingRecord)).apply()
-                    host.persist(); host.setBusy(false, host.getString(R.string.status_export_choose_location, report))
-                    host.pendingPickerName = "$filenameStem.$format"
-                    vmRef.pendingReplacements = replacing
-                    vmRef.unreachableCopies = unreachable
-                    host.persist()
-                    // Android blocks activity starts from the background; a long export
-                    // finished while the user was away opens the picker on return.
-                    if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.launchSavePicker()
+                    basePack?.packageName, basePack?.label, basePack?.let { vmRef.packVersion(it.packageName) }, savedRecipe,
+                    designer = designer, sha256 = history?.archiveSha256.orEmpty())
+                val staged = StagedExport(output, pendingRecord, history, writtenVersion, "$filenameStem.$format",
+                    fingerprint, reportParts.joinToString("; ") + ".", (preview ?: source?.iconsPreview)?.let(::encodeSavedThumbnail),
+                    sourceLabel, replacing, unreachable)
+                if (review == null) {
+                    vmRef.dispatchUi(onClearedDiscard = { output.delete() }) { it.acceptExport(staged, copyOnly) }
+                } else {
+                    val after = ThemeEditor.open(output)
+                    try {
+                        val installed = exportApps.mapTo(hashSetOf()) { it.packageName }
+                        val recent = appCtx.installedSince(exportApps, review.source.saved?.savedAtMillis ?: 0L)
+                        val rows = PackUpdate.compare(installed, picks!!.custom, picks.missing, picks.kept, recent,
+                            { ThemeEditor.readIcon(before, it) }, { ThemeEditor.readIcon(after, it) })
+                        val result = PackReview(review, staged, before, after, rows, eligible.isNotEmpty())
+                        vmRef.dispatchUi(onClearedDiscard = { result.close() }) { host ->
+                            vmRef.pendingReview = result
+                            host.apps = exportApps
+                            host.installedPackages = installed
+                            host.setBusy(false, host.getString(R.string.review_title))
+                            host.showPackReview(result)
+                        }
+                    } catch (failure: Throwable) { ThemeEditor.close(after); throw failure }
                 }
             } catch (failure: Throwable) { output.delete(); throw failure }
             finally { pngCache.clear(); streamedIcons?.close(); replacements?.close(); previewIcons.values.forEach { it.recycle() } }
         }
+    }
+
+    /** History, version counters and the picker belong to a confirmed export, never a cancelled review. */
+    private fun acceptExport(staged: StagedExport, copyOnly: Boolean) {
+        setBusy(true, getString(R.string.status_preparing_theme))
+        vm.runBackground(R.string.error_build_failed) { vmRef, _ ->
+            val record = staged.record
+            if (staged.version.isNotBlank()) vmRef.preferences.edit().putString("exportVersion:${record.title}", staged.version).apply()
+            staged.history?.let { runCatching { vmRef.exportHistory.record(it) } }
+            runCatching {
+                val preview = File(vmRef.savedPreviewDir, PENDING_PREVIEW)
+                if (staged.thumbnail != null) preview.writeBytes(staged.thumbnail) else preview.delete()
+            }
+            vmRef.dispatchUi(onClearedDiscard = { staged.output.delete() }) { host ->
+                host.pendingExport?.let(::File)?.takeIf(host::isWorkingExport)?.delete()
+                host.pendingExport = staged.output.absolutePath
+                host.pendingReport = staged.report
+                vmRef.lastExportedIconCount = record.iconCount
+                vmRef.lastExportedPackLabel = staged.packLabel
+                vmRef.preferences.edit().putString(PENDING_FINGERPRINT, staged.fingerprint)
+                    .putString(PENDING_SAVED, SavedThemeLibrary.format(record)).apply()
+                host.pendingPickerName = staged.filename
+                vmRef.pendingReplacements = staged.replacing
+                vmRef.unreachableCopies = staged.unreachable
+                vmRef.copyOnly = copyOnly
+                host.persist()
+                host.setBusy(false, host.getString(R.string.status_export_choose_location, staged.report))
+                if (host.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) host.launchSavePicker()
+            }
+        }
+    }
+
+    private fun askForCopy(prompt: MainViewModel.NamePrompt, from: ReviewSource, keep: Boolean, unavailable: Boolean = false) {
+        val message = getString(if (unavailable) R.string.review_unavailable else R.string.name_prompt_separate_message)
+        showCopyTitlePrompt(prompt, message, { status.setText(R.string.status_save_cancelled) }, null) {
+            exportTheme(copyFrom = from, keepPicks = keep, unavailable = unavailable)
+        }
+    }
+
+    private fun showPackReview(review: PackReview) {
+        if (reviewDialog?.isShowing == true) return
+        val request = review.request
+        val prompt = request.prompt
+        val found = prompt.found
+        val updating = found.own.isNotEmpty()
+        val conflict = !updating && (found.others.isNotEmpty() || request.source.saved?.let {
+            it.title.trim() == prompt.title && it.designer.trim() == designerInput.text.toString().trim()
+        } == true)
+        val warning = buildList {
+            if (updating) add(resources.getQuantityString(R.plurals.name_prompt_update_message, found.own.size,
+                found.own.joinToString("\n") { "• ${it.label}" }))
+            if (found.others.isNotEmpty()) add(getString(R.string.name_prompt_update_others, found.others.joinToString(", ")))
+            if (conflict) add(getString(R.string.review_copy_hint))
+        }.joinToString("\n\n")
+        reviewDialog = PackReviewDialog(this, review, apps, warning, conflict, ::decodeThemePngBytes) { action ->
+            if (vm.pendingReview !== review) return@PackReviewDialog
+            vm.pendingReview = null
+            reviewDialog = null
+            review.close(accepted = action == ReviewAction.SAVE)
+            when (action) {
+                ReviewAction.CANCEL -> status.setText(R.string.status_save_cancelled)
+                ReviewAction.TOGGLE -> stageReview(request.copy(keepPicks = !request.keepPicks))
+                ReviewAction.COPY -> askForCopy(prompt, request.source, request.keepPicks)
+                ReviewAction.SAVE -> acceptExport(review.export, copyOnly = !updating)
+            }
+        }.show()
     }
 
     private fun launchSavePicker() {
@@ -2047,7 +2141,7 @@ class MainActivity : AppCompatActivity() {
             buildTheme(prompt.title, found.newestVersion, listOfNotNull(prompt.renaming) + replacing, found.unreachable)
         }
         if (found.own.isEmpty()) {
-            showCopyTitlePrompt(prompt, getString(R.string.name_prompt_used_message, prompt.title, found.others.joinToString(", ")), ::cancelled) { build(emptyList()) }
+            showCopyTitlePrompt(prompt, getString(R.string.name_prompt_used_message, prompt.title, found.others.joinToString(", ")), ::cancelled, keepName = { build(emptyList()) })
             return
         }
         val othersWarning = if (found.others.isEmpty()) "" else "\n\n" + getString(R.string.name_prompt_update_others, found.others.joinToString(", "))
@@ -2063,7 +2157,10 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showCopyTitlePrompt(prompt: MainViewModel.NamePrompt, message: String, cancelled: () -> Unit, keepName: (() -> Unit)?) {
+    private fun showCopyTitlePrompt(
+        prompt: MainViewModel.NamePrompt, message: String, cancelled: () -> Unit, keepName: (() -> Unit)?,
+        save: () -> Unit = { exportTheme(prompt.renaming) },
+    ) {
         val suggested = ThemeExportHistory.suggestUnusedTitle(prompt.title, prompt.found.titles)
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(8), dp(24), 0) }
         panel.addView(label(message, 14f, muted = true), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -2078,7 +2175,7 @@ class MainActivity : AppCompatActivity() {
                 vm.pendingNamePrompt = null
                 titleInput.setText(nameInput.text.toString().trim().ifBlank { suggested })
                 // The chosen name may be taken too, so it is checked like any other.
-                exportTheme(prompt.renaming)
+                save()
             }
             .apply { if (keepName != null) setNeutralButton(R.string.action_keep_same_name) { _, _ -> keepName() } }
             .setNegativeButton(R.string.action_cancel) { _, _ -> cancelled() }
@@ -2175,7 +2272,7 @@ class MainActivity : AppCompatActivity() {
             val keepBoth = existing != null && vmRef.themeCopies.identity(existing)
                 ?.needsNewFileFor(export?.let { runCatching { ThemeFileInfo.read(it) }.getOrNull() }) == true
             vmRef.dispatchUi { host ->
-                if (existing == null || keepBoth) { host.saveExport(null, FolderSave(tree, name, null)); return@dispatchUi }
+                if (existing == null || keepBoth || vmRef.copyOnly) { host.saveExport(null, FolderSave(tree, name, null)); return@dispatchUi }
                 val prompt = MainViewModel.ReplacePrompt(tree.toString(), name, existing.toString(), folderName, checkNotNull(confirmedHash))
                 vmRef.pendingReplacePrompt = prompt
                 host.setBusy(false, host.getString(R.string.status_save_name_taken, name))
@@ -2236,7 +2333,11 @@ class MainActivity : AppCompatActivity() {
             var verifiedName: String? = null
             // The picker hands back the existing file when the user confirms overwriting it. Keep a
             // private copy, so a failed save puts it back instead of leaving it truncated or deleted.
-            val overwriteBackup = picked?.let { backupOverwrittenDocument(it, updating?.sha256) }
+            if (vm.copyOnly) {
+                ensure(replacements.isEmpty() && folder?.replacing == null && (picked == null || emptyDocument(picked)),
+                    R.string.review_need_new_file)
+            }
+            val overwriteBackup = picked?.takeUnless { vm.copyOnly }?.let { backupOverwrittenDocument(it, updating?.sha256) }
             var destination = picked ?: runCatching { saveFolder.create(folder!!.tree, folder.name) }.getOrNull()
                 ?: throw failure(R.string.error_folder_unwritable)
             if (picked == null) {
@@ -2678,6 +2779,20 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSavedTheme(theme: SavedTheme, packUpdated: Boolean, dates: DateFormat) {
+        setBusy(true, getString(R.string.review_checking_apps))
+        vm.runBackground { vmRef, app ->
+            val launchers = app.discoverApps()
+            val recent = app.installedSince(launchers, theme.savedAtMillis)
+            vmRef.dispatchUi { host ->
+                host.apps = launchers
+                host.installedPackages = launchers.mapTo(hashSetOf()) { it.packageName }
+                host.setBusy(false, "")
+                host.showSavedDetails(theme, packUpdated, dates, launchers.filter { it.packageName in recent })
+            }
+        }
+    }
+
+    private fun showSavedDetails(theme: SavedTheme, packUpdated: Boolean, dates: DateFormat, recent: List<ApplicationTarget>) {
         val packInstalled = theme.packPackage != null && packs.any { it.packageName == theme.packPackage }
         val canEdit = theme.recipe != null && (theme.packPackage == null || packInstalled)
         val lines = buildList {
@@ -2685,10 +2800,21 @@ class MainActivity : AppCompatActivity() {
             add(getString(R.string.saved_detail_date, dates.format(Date(theme.savedAtMillis))))
             theme.packLabel?.let { add(getString(R.string.saved_detail_pack, it)) }
             if (packUpdated) add(getString(R.string.saved_detail_pack_updated))
+            if (recent.isNotEmpty()) {
+                val names = recent.take(5).joinToString(", ") { it.label }
+                val more = if (recent.size > 5) getString(R.string.review_more_apps, recent.size - 5) else ""
+                add(getString(R.string.review_since_saved, recent.size, names + more))
+            }
             if (theme.recipe != null && theme.packPackage != null && !packInstalled) add(getString(R.string.saved_detail_pack_missing))
             add(getString(if (canEdit) R.string.saved_detail_edit_hint else R.string.saved_detail_open_hint))
         }
-        MaterialAlertDialogBuilder(this).setTitle(theme.title).setMessage(lines.joinToString("\n\n"))
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), 0)
+            addView(label(lines.joinToString("\n\n"), 15f))
+            if (recent.isNotEmpty()) addView(button(getString(R.string.action_open_themes), tonal = true) { openThemes() })
+        }
+        MaterialAlertDialogBuilder(this).setTitle(theme.title).setView(NestedScrollView(this).apply { addView(panel) })
             .setPositiveButton(if (canEdit) R.string.action_edit_again else R.string.action_open_file) { _, _ ->
                 if (!busy) confirmDiscard(R.string.dialog_discard_open_message) {
                     if (canEdit) loadRecipe(theme) else importTheme(Uri.parse(theme.documentUri))
@@ -2706,10 +2832,11 @@ class MainActivity : AppCompatActivity() {
     private fun loadRecipe(theme: SavedTheme) {
         val recipe = theme.recipe ?: return
         fun applyRecipe(host: MainActivity) {
+            host.vm.recipeId = theme.id
             host.choices.clear(); host.removedPackages.clear()
             recipe.choices.forEach { choice ->
                 if (choice.isCustomImage) {
-                    if (host.isPrivateName(choice.drawable) && File(host.customIconsDir, choice.drawable).isFile) {
+                    if (isPrivateName(choice.drawable) && File(host.customIconsDir, choice.drawable).isFile) {
                         host.choices[choice.packageName] = MainViewModel.Choice.customImage(choice.drawable)
                     }
                 } else if (host.packs.any { it.packageName == choice.pack }) {
@@ -2723,7 +2850,7 @@ class MainActivity : AppCompatActivity() {
             host.iconShape = recipe.iconShape; host.systemIcons = recipe.systemIcons
             host.extension = if (theme.format == "hwt") "hwt" else "hnt"
             host.formatInput.setText(host.formatLabels()[if (host.extension == "hwt") 1 else 0], false)
-            host.wallpaperFile = recipe.wallpaperFile?.takeIf { host.isPrivateName(it) && File(host.wallpaperDir, it).isFile }
+            host.wallpaperFile = recipe.wallpaperFile?.takeIf { isPrivateName(it) && File(host.wallpaperDir, it).isFile }
             host.wallpaperLabel = if (host.wallpaperFile != null) recipe.wallpaperLabel else ""
             host.ready = true
             host.saveSession(); host.persist(); host.loadChoicePacks(); host.refreshUi(forceRebind = true)
@@ -2743,8 +2870,6 @@ class MainActivity : AppCompatActivity() {
         newTheme()
         loadPack(pack, ::applyRecipe)
     }
-
-    private fun isPrivateName(name: String): Boolean = name.isNotEmpty() && name.length <= 64 && name.all { it.isLetterOrDigit() || it == '-' || it == '.' } && ".." !in name
 
     private fun croppedFile(file: File, width: Int, height: Int): Bitmap? {
         if (!file.isFile) return null
@@ -4807,6 +4932,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun consumePendingSharedImageIfReady() {
+        if (vm.pendingReview != null) return
         adoptChosenAiShare()
         val multi = vm.pendingSharedImageUris
         if (multi.isNotEmpty()) {
@@ -5134,6 +5260,7 @@ class MainActivity : AppCompatActivity() {
             .putBoolean("originalIcons", originalIcons)
             .putString("pendingExport", pendingExport).putString("pendingReport", pendingReport)
             .putString("pendingPickerName", pendingPickerName)
+            .putString("recipeId", vm.recipeId).putBoolean("copyOnly", vm.copyOnly)
             .putString("pendingReplacements", formatReplacements(vm.pendingReplacements)).putString("sourceUri", vm.sourceUri)
             .putString("wallpaperFile", wallpaperFile).putString("wallpaperLabel", wallpaperLabel)
             .putString("pendingCustomIconPackage", vm.pendingCustomIconPackage)
@@ -5478,6 +5605,7 @@ class MainActivity : AppCompatActivity() {
         ready = false
         activeCustomDialog?.dismiss()
         activeCustomDialog = null
+        reviewDialog?.dismiss()
         vm.detach(this)
         thumbnails.close()
         super.onDestroy()
@@ -5596,6 +5724,45 @@ class MainActivity : AppCompatActivity() {
             }.toMap()
         }
 
+        private fun MainViewModel.runExport(
+            request: ReviewRequest?, opened: ThemeDocument?,
+            build: (MainViewModel, android.app.Application, ThemeDocument?) -> Unit,
+        ) = runBackground(R.string.error_build_failed) { model, app ->
+            val file = request?.source?.file
+            val before = when {
+                request == null -> null
+                file == null -> checkNotNull(opened)
+                else -> try {
+                    PackUpdate.openVerified(model.themeWorkDir, file.sha256) { app.contentResolver.openInputStream(file.uri.toUri()) }
+                } catch (failure: Exception) {
+                    if (failure is InterruptedException) throw failure
+                    model.dispatchUi { host ->
+                        host.setBusy(false, host.getString(R.string.review_unavailable))
+                        host.askForCopy(request.prompt, request.source, request.keepPicks, unavailable = true)
+                    }
+                    return@runBackground
+                }
+            }
+            try {
+                build(model, app, before)
+            } catch (failure: Throwable) {
+                if (file != null && before != null) {
+                    ThemeEditor.close(before)
+                    before.sourceFile.delete()
+                }
+                throw failure
+            }
+        }
+
+        private fun isPrivateName(name: String): Boolean = name.isNotEmpty() && name.length <= 64 && name.all { it.isLetterOrDigit() || it == '-' || it == '.' } && ".." !in name
+
+        private fun readCustomPng(vm: MainViewModel, name: String): ByteArray? {
+            if (!isPrivateName(name)) return null
+            return PackUpdate.readPrivatePng(File(vm.customIconsDir, name)) { png ->
+                decodeThemePngBytes(png, ICON_SIZE)?.also { it.recycle() } != null
+            }
+        }
+
         private fun buildExportCandidates(
             vm: MainViewModel,
             appCtx: android.content.Context,
@@ -5608,6 +5775,7 @@ class MainActivity : AppCompatActivity() {
             removed: Set<String>,
             systemStyle: SystemIconStyle,
             keptCustomIcons: Set<String>,
+            picks: PackUpdate.Picks?,
         ): List<RenderCandidate> {
             val selected = linkedMapOf<String, RenderCandidate>()
             data?.let { source ->
@@ -5620,17 +5788,37 @@ class MainActivity : AppCompatActivity() {
             }.forEach { app ->
                 selected[app.packageName] = RenderCandidate.SystemIcon(app.packageName, systemStyle, selected[app.packageName] as? RenderCandidate.PackIcon)
             }
+            val refreshed = mutableMapOf<String, PackData?>()
+            data?.let { refreshed[it.pack.packageName] = it }
+            fun resolveChoice(pkg: String, pack: String, drawable: String): RenderCandidate? {
+                if (pack == SavedChoice.CUSTOM_IMAGE_PACK) {
+                    if (picks != null && readCustomPng(vm, drawable) == null) return null
+                    return RenderCandidate.CustomImage(pkg, drawable)
+                }
+                val source = if (picks == null) vm.loadedPacks[pack]
+                    ?: exportPacks.firstOrNull { it.packageName == pack }?.let { vm.repository.load(it).also(vm::cachePack) }
+                    ?: throw userFailure(appCtx, R.string.error_pack_uninstalled, pkg)
+                else {
+                    if (pack !in refreshed) refreshed[pack] = exportPacks.firstOrNull { it.packageName == pack }
+                        ?.let { runCatching { vm.repository.load(it) }.getOrNull() }
+                    refreshed[pack] ?: return null
+                }
+                val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
+                val mapping = IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, drawable)
+                if (picks != null) {
+                    val bitmap = vm.repository.render(source, mapping, ICON_SIZE) ?: return null
+                    bitmap.recycle()
+                }
+                return RenderCandidate.PackIcon(source, mapping)
+            }
+            // Edit again can omit vanished sources. A reset or a new pack alone doesn't mean a source vanished.
+            picks?.previousOnly?.forEach { old ->
+                if (resolveChoice(old.packageName, old.pack, old.drawable) == null) picks.missing += old.packageName
+            }
             assignments.forEach { (pkg, choice) ->
                 if (imported || includeAll || pkg in installed || choice.isCustomImage) {
-                    if (choice.isCustomImage) {
-                        selected[pkg] = RenderCandidate.CustomImage(pkg, choice.drawable)
-                    } else {
-                        val source = vm.loadedPacks[choice.pack]
-                            ?: exportPacks.firstOrNull { it.packageName == choice.pack }?.let { vm.repository.load(it).also(vm::cachePack) }
-                            ?: throw userFailure(appCtx, R.string.error_pack_uninstalled, pkg)
-                        val activity = exportApps.firstOrNull { it.packageName == pkg }?.activities?.firstOrNull().orEmpty()
-                        selected[pkg] = RenderCandidate.PackIcon(source, IconMapping("ComponentInfo{$pkg/$activity}", pkg, activity, choice.drawable))
-                    }
+                    val candidate = resolveChoice(pkg, choice.pack, choice.drawable)
+                    if (candidate == null) picks?.missing?.add(pkg) else selected[pkg] = candidate
                 }
             }
             removed.forEach(selected::remove)
@@ -5811,11 +5999,6 @@ class MainActivity : AppCompatActivity() {
         private val COPY_NUMBER = Regex("""\s*\(\d+\)$""")
         private const val RECOVERY_SELECTION = "recoverySelection"
         private const val MAX_WALLPAPER_PACKS = 24
-        private val PNG_SIGNATURE = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
-
-        private fun isValidPngBytes(bytes: ByteArray): Boolean =
-            bytes.size >= PNG_SIGNATURE.size && PNG_SIGNATURE.indices.all { bytes[it] == PNG_SIGNATURE[it] }
-
         private const val PICK_WALLPAPER = 102
         private const val CHOOSE_FOLDER = 103
         private const val PICK_CUSTOM_ICON = 104

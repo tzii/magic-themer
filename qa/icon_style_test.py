@@ -73,8 +73,10 @@ def pick(ui, name):
     assert chosen.get("checked") == "true", name
 
 
-def export(ui, name, button="Save theme"):
+def export(ui, name, button="Save theme", *, review=False):
     ui.tap(ui.await_enabled(button))
+    if review:
+        ui.tap(ui.await_text("Save copy", timeout=180))
     save_as(ui)
     report = saved(ui)
     target = ui.output / f"{name}.hnt"
@@ -245,7 +247,7 @@ def main():
     pick(ui, "Rounded square")
     ui.tap(reveal_on_theme(ui, "Adjustable in HONOR Themes"))
     retitle(ui, "QA Merged Adjust")
-    _, merged, _, _ = export(ui, "QA Merged Adjust", "Save theme copy")
+    _, merged, _, _ = export(ui, "QA Merged Adjust", "Save theme copy", review=True)
     assert "com.android.vending.png" in merged and "icon_masks/default.png" in merged
     for name, data in package_icons(merged).items():
         assert alpha(data).getextrema() == (255, 255), f"{name} kept its old shape under HONOR's masks"
