@@ -2491,6 +2491,8 @@ class MainActivity : AppCompatActivity() {
             }.joinToString("") { "\n\n$it" }
             val saved = ThemeCopies.Copy(destination.toString(), hashLabel, filename.orEmpty())
             ui {
+                // Further edits in this session start from the version we just verified.
+                if (document != null || vm.recipeId != null) vm.recipeId = pending?.id
                 if (vm.copyOnly) titleInput.setText(themeTitle)
                 pendingExport = null; vm.pendingReplacements = emptyList(); vm.unreachableCopies = emptyList(); persist()
                 setBusy(false, getString(R.string.status_verified_save, pendingReport, filename ?: getString(R.string.status_saved_file_fallback), expectedBytes))

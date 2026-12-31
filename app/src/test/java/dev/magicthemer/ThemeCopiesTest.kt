@@ -43,6 +43,37 @@ class ThemeCopiesTest {
         assertTrue(request().replacing.isEmpty())
     }
 
+    @Test fun anOpenedThemeCannotOverwriteAnotherVersionEvenWithoutAPack() {
+        fun find(files: List<ThemeCopies.Copy>, pack: Boolean = false) =
+            ReviewSource.find(files, listOf(saved), null, "One", "Me", first.sha256, pack)
+        assertNull(find(listOf(first, first.copy(uri = "content://duplicate"))))
+        for (pack in listOf(false, true)) {
+            for (files in listOf(listOf(first, other), listOf(other))) {
+                val source = checkNotNull(find(files, pack))
+                val found = ThemeCopies.Found(files, emptyList(), emptyList(), null, setOf("One"))
+                val review = ReviewRequest(MainViewModel.NamePrompt("One", found, null), source, true)
+                assertTrue(review.divergent)
+                assertTrue(review.replacing.isEmpty())
+                assertEquals(saved, source.saved)
+            }
+        }
+    }
+
+    @Test fun aMissingRecipeArchiveCannotSilentlySwitchToADifferentVersion() {
+        val source = checkNotNull(ReviewSource.find(listOf(other), listOf(saved), saved.id,
+            "One", "Me", openedHash = null, hasPack = true))
+        assertEquals(first, source.file)
+        assertEquals(saved, source.saved)
+    }
+
+    @Test fun subsequentEditsCanUpdateTheFileJustSavedFromAnOpenedTheme() {
+        val current = saved.copy(id = "new", sha256 = other.sha256, documentUri = other.uri, recipe = null)
+        val files = listOf(other)
+        fun find(pack: Boolean) = ReviewSource.find(files, listOf(current, saved), current.id, "One", "Me", first.sha256, pack)
+        assertNull(find(false))
+        assertEquals(ReviewSource(other, current), find(true))
+    }
+
     @Test fun knowsTheFolderHonorThemesReads() {
         fun copy(label: String) = ThemeCopies.Copy("content://file", "aa", label)
         assertTrue(copy("HONOR/Themes/Verticons.hnt").isInThemesFolder)

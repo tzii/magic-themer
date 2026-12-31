@@ -14,14 +14,19 @@ internal data class ReviewSource(val file: ThemeCopies.Copy?, val saved: SavedTh
             own: List<ThemeCopies.Copy>, saved: List<SavedTheme>, recipeId: String?,
             title: String, designer: String, openedHash: String?, hasPack: Boolean,
         ): ReviewSource? {
-            // A plain edit of an opened file already retains its icons. A recipe rebuild
-            // starts from scratch, even when it contains only private images.
-            if (openedHash != null && !hasPack) return null
-            val recipe = saved.firstOrNull { it.id == recipeId }
-            val earlier = own.firstOrNull { it.sha256 == (openedHash ?: recipe?.sha256) } ?: own.firstOrNull()
-            if (earlier != null) return ReviewSource(earlier, saved.firstOrNull { it.sha256 == earlier.sha256 })
-            if (openedHash != null) return ReviewSource(null, saved.firstOrNull { it.sha256 == openedHash })
-            val record = recipe ?: saved.firstOrNull {
+            val selected = saved.firstOrNull { it.id == recipeId }
+            val expected = selected?.sha256?.takeIf { it.isNotBlank() } ?: openedHash
+            // A plain edit already retains the opened theme's icons, but it does not
+            // preserve picks from a different version found under the same name.
+            if (openedHash != null && !hasPack && own.all { it.sha256 == expected }) return null
+            val earlier = own.firstOrNull { expected == null || it.sha256 == expected }
+            if (earlier != null) return ReviewSource(earlier, selected?.takeIf { it.sha256 == earlier.sha256 }
+                ?: saved.firstOrNull { it.sha256 == earlier.sha256 })
+            // Never silently substitute another same-name archive for a missing baseline.
+            if (openedHash != null && expected == openedHash) {
+                return ReviewSource(null, saved.firstOrNull { it.sha256 == openedHash })
+            }
+            val record = selected ?: saved.firstOrNull {
                 it.title.trim() == title && it.designer.trim() == designer.trim()
             } ?: return null
             return ReviewSource(ThemeCopies.Copy(record.documentUri, record.sha256, record.fileName), record)
