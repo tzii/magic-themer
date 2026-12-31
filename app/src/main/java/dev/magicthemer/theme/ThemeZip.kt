@@ -1,5 +1,7 @@
 package dev.magicthemer.theme
 
+import dev.magicthemer.Notice
+import dev.magicthemer.NoticeException
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -22,8 +24,8 @@ internal object ThemeZip {
     /** Bytes fetched only while their entry is written, so many entries never sit in memory together. */
     class Lazy(val load: () -> ByteArray) : Content
 
-    private const val MAX_INPUT = 280L * 1024 * 1024
-    private const val MAX_OUTPUT = 512L * 1024 * 1024
+    // Every ZIP written here must be readable again. The 512 MiB budget is for expanded data only.
+    private const val MAX_INPUT = ThemeEditor.MAX_ARCHIVE_BYTES
     private const val MAX_MEMBER = 256L * 1024 * 1024
     private const val MAX_CENTRAL = 16L * 1024 * 1024
     private const val MAX_ENTRIES = 20_000
@@ -387,10 +389,14 @@ internal object ThemeZip {
     private fun u32(bytes: ByteArray, at: Int): Long = (0..3).fold(0L) { value, index -> value or ((bytes[at + index].toLong() and 255) shl (index * 8)) }
     private fun put16(bytes: ByteArray, at: Int, value: Int) { repeat(2) { bytes[at + it] = (value ushr (8 * it)).toByte() } }
     private fun put32(bytes: ByteArray, at: Int, value: Long) { require(value in 0..0xffffffffL); repeat(4) { bytes[at + it] = (value ushr (8 * it)).toByte() } }
-    private class BoundedOutput(private val output: OutputStream) : OutputStream() {
+    internal class BoundedOutput(private val output: OutputStream) : OutputStream() {
         var count = 0L; private set
-        override fun write(value: Int) { require(count < MAX_OUTPUT) { "ZIP output exceeds 512 MiB." }; output.write(value); count++ }
-        override fun write(bytes: ByteArray, offset: Int, length: Int) { require(length >= 0 && length.toLong() <= MAX_OUTPUT - count) { "ZIP output exceeds 512 MiB." }; output.write(bytes, offset, length); count += length }
+        private fun checkSpace(length: Int) {
+            require(length >= 0)
+            if (length > ThemeEditor.MAX_ARCHIVE_BYTES - count) throw NoticeException(Notice(Notice.Kind.THEME_FILE_TOO_LARGE))
+        }
+        override fun write(value: Int) { checkSpace(1); output.write(value); count++ }
+        override fun write(bytes: ByteArray, offset: Int, length: Int) { checkSpace(length); output.write(bytes, offset, length); count += length }
         override fun flush() { output.flush() }
     }
 }

@@ -91,6 +91,10 @@ Every claim below comes from repeatable measurement harnesses in [`qa/`](qa/) ra
 
 Use **Open .hnt** (or **Open theme file** in the menu). Selecting an icon pack doesn't change an imported theme until you assign icons or tap **Apply whole pack to theme**. For themes from elsewhere, saving creates a new file; give it a new theme name to keep both, because HONOR Themes may delete the earlier file when a newer one has the same name. If you made the theme with Magic Themer, saving under the same name asks whether to update it or save a separate theme.
 
+### Recover an interrupted overwrite
+
+If a save fails, Magic Themer tries to restore and verify the original contents. If you see a recovery notice, open **Settings → Recover original**, choose the earlier file by name and date, and save it under a new name. The private copy stays on this device until the new file passes verification. Recover it before clearing app data or uninstalling Magic Themer.
+
 ## Compatibility & limitations
 
 - Ground-truth loader behavior and live tests verified on **HONOR Magic V5, MagicOS 11.0.0.136 (EEA / Android 17)** (previously also tested on MagicOS 10.0.0.168 EU). Community device reports across more HONOR models are welcome via **Menu → Report result** (no telemetry; you review and send the report yourself).

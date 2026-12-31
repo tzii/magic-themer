@@ -5,6 +5,7 @@ import dev.magicthemer.NoticeException
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.ZipEntry
@@ -285,6 +286,117 @@ class ThemeEditorTest {
         assertFalse("$name/foreground.png" in inner)
         assertArrayEquals(replacementPng, inner["$name.png"])
         assertArrayEquals(replacementPng, inner["res/drawable/$name.png"])
+    }
+
+    @Test fun useOriginalAndReplaceAllRemoveAdaptiveLayersButKeepOtherModuleArt() {
+        val pair = listOf("foreground.png", "background.png")
+        val selected = pair.map { "com.example.first/$it" } + pair.map { "com.example.first.Main/$it" } + "com.example.first.Main.png"
+        val uncovered = pair.map { "com.example.uncovered/$it" }
+        val unrelatedArt = listOf("dynamic_icons/com.example.first/foreground.png", "com.example.first/extra.png",
+            "images/background.png", ":CAMERA.png")
+        val document = ThemeEditor.open(theme(iconEntries = assets + (selected + uncovered + unrelatedArt).associateWith { png }))
+        try {
+            val remove = ThemeEditor.removalTargets(setOf("com.example.first"), mapOf(
+                "com.example.first" to listOf("com.example.first.Main", "com.example.uncovered", "com.example.Shared"),
+                "com.example.uncovered" to listOf("com.example.Shared"),
+            ))
+            assertEquals(setOf("com.example.first", "com.example.first.Main"), remove)
+            val removed = unzip(unzip(edit(document, removed = remove)).getValue("icons"))
+            assertFalse("com.example.first.png" in removed)
+            selected.forEach { assertFalse(it in removed) }
+            (uncovered + unrelatedArt).forEach { assertArrayEquals(it, png, removed[it]) }
+
+            val replaced = unzip(unzip(edit(document, replacements = mapOf("com.example.new" to replacementPng), replaceAll = true)).getValue("icons"))
+            (selected + uncovered).forEach { assertFalse(it in replaced) }
+            unrelatedArt.forEach { assertArrayEquals(it, png, replaced[it]) }
+            assertArrayEquals(replacementPng, replaced["com.example.new.png"])
+        } finally { ThemeEditor.close(document) }
+    }
+
+    @Test fun nestedActivityIconCanBeReplacedAndSaved() {
+        val cls = "com.example.Launcher\$Main"
+        val doc = ThemeEditor.open(theme(iconEntries = assets + ("$cls.png" to png)))
+        try {
+            val saved = edit(doc, replacements = mapOf(cls to replacementPng))
+            assertArrayEquals(replacementPng, unzip(unzip(saved).getValue("icons")).getValue("$cls.png"))
+            rejects { edit(doc, replacements = mapOf("../$cls" to replacementPng)) }
+        } finally { ThemeEditor.close(doc) }
+    }
+
+    @Test fun nestedActivityIsRemovedWithItsAdaptiveLayers() {
+        val cls = "com.example.Launcher\$Main"
+        val keys = listOf("$cls.png", "$cls/foreground.png", "$cls/background.png")
+        val doc = ThemeEditor.open(theme(iconEntries = assets + keys.associateWith { png }))
+        try {
+            val remove = ThemeEditor.removalTargets(setOf("com.example.first"), mapOf("com.example.first" to listOf(cls)))
+            assertTrue(cls in remove)
+            for (output in listOf(edit(doc, removed = remove),
+                edit(doc, replacements = mapOf("com.example.new" to replacementPng), replaceAll = true))) {
+                val icons = unzip(unzip(output).getValue("icons"))
+                keys.forEach { assertFalse(it in icons) }
+            }
+        } finally { ThemeEditor.close(doc) }
+    }
+
+    @Test fun metadataTextLimitCountsAcrossSaxChunks() {
+        fun source(n: Int) = theme(description = ("<HwTheme><title>A</title><author>" +
+            "x".repeat(n) + "&amp;<![CDATA[y]]></author><other>ok</other></HwTheme>").toByteArray())
+        ThemeEditor.close(ThemeEditor.open(source(4998)))
+        rejects { ThemeEditor.open(source(4999)) }
+        rejects { ThemeEditor.checkExportLimits(source(4999)) }
+    }
+
+    @Test fun outerEntryLimitIncludesNewWallpaperFilesAndTheirDirectory() {
+        fun source(count: Int) = theme(extras = (1..count - 2).associate { "other/$it" to byteArrayOf() })
+        fun addWallpaper(count: Int, output: ByteArrayOutputStream) {
+            val document = ThemeEditor.open(source(count))
+            try {
+                ThemeEditor.write(document, output, document.title, document.designer, document.briefInfo, emptyMap(),
+                    wallpaper = byteArrayOf(-1, -40, -1))
+            } finally { ThemeEditor.close(document) }
+        }
+        val valid = ByteArrayOutputStream()
+        addWallpaper(2_997, valid)
+        assertEquals(3_000, unzip(valid.toByteArray()).size)
+        val boundary = writeFile(valid.toByteArray())
+        ThemeEditor.checkExportLimits(boundary)
+        ThemeEditor.close(ThemeEditor.open(boundary))
+        val rejected = ByteArrayOutputStream()
+        rejects { addWallpaper(2_998, rejected) }
+        assertEquals(0, rejected.size())
+        val tooMany = source(3_001)
+        rejects { ThemeEditor.open(tooMany) }
+        rejects { ThemeEditor.checkExportLimits(tooMany) }
+    }
+
+    @Test fun descriptionMustStayStrictlyBelowOneMiBWhenOpenedOrEdited() {
+        val limit = 1024 * 1024
+        val largest = metadata + ByteArray(limit - 1 - metadata.size) { 32 }
+        val valid = theme(description = largest)
+        assertNotNull(ThemeFileInfo.read(valid))
+        val document = ThemeEditor.open(valid)
+        try {
+            rejects { edit(document, title = document.title + "X") }
+        } finally { ThemeEditor.close(document) }
+        val tooLarge = theme(description = largest + byteArrayOf(32))
+        assertNull(ThemeFileInfo.read(tooLarge))
+        rejects { ThemeEditor.checkExportLimits(tooLarge) }
+        rejects { ThemeEditor.open(tooLarge) }
+    }
+
+    @Test fun packedLimitAppliesToAllWritesIndependentOfExpandedSize() {
+        var written = 0L
+        val sink = ThemeZip.BoundedOutput(object : OutputStream() {
+            override fun write(b: Int) { written++ }
+            override fun write(b: ByteArray, off: Int, len: Int) { written += len }
+        })
+        val block = ByteArray(1024 * 1024)
+        repeat(279) { sink.write(block) }
+        sink.write(block, 0, block.size - 1)
+        rejects { sink.write(block, 0, 2) }
+        sink.write(0)
+        rejects { sink.write(0) }
+        assertEquals(280L * 1024 * 1024, written)
     }
 
     @Test fun sliderMasksFitUpToTheEntryLimitAndFailClearlyBeyondIt() {

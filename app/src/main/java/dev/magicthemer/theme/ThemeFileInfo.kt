@@ -30,7 +30,7 @@ data class ThemeIdentity(val title: String, val designer: String, val version: S
  */
 object ThemeFileInfo {
     private const val MAX_DIRECTORY_BYTES = 8 * 1024 * 1024
-    private const val MAX_METADATA_BYTES = 1024 * 1024
+    private const val MAX_PACKED_METADATA_BYTES = 1024 * 1024
     private const val END_RECORD = 22
 
     fun read(file: File): ThemeIdentity? = FileInputStream(file).use { read(it.channel) }
@@ -57,12 +57,12 @@ object ThemeFileInfo {
                 val packed = directory.getInt(at + 20)
                 val expanded = directory.getInt(at + 24)
                 val local = directory.getInt(at + 42).toLong() and 0xffffffffL
-                if (packed !in 1..MAX_METADATA_BYTES || expanded !in 1..MAX_METADATA_BYTES) return null
+                if (packed !in 1..MAX_PACKED_METADATA_BYTES || expanded !in 1..ThemeEditor.MAX_METADATA_BYTES) return null
                 val header = bytes(channel, local, 30)
                 if (header.getInt(0) != 0x04034b50) return null
                 val data = bytes(channel, local + 30 + unsigned(header, 26) + unsigned(header, 28), packed).array()
                 return when (method) {
-                    0 -> data
+                    0 -> data.takeIf { packed == expanded }
                     8 -> inflate(data, expanded)
                     else -> null
                 }

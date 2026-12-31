@@ -104,6 +104,8 @@ internal class ThemeCopies(
 
     fun identity(uri: Uri): ThemeIdentity? = runCatching { read(uri.toString()).identity }.getOrNull()
 
+    fun replacementHash(uri: Uri): String = hash(uri.toString())
+
     private fun read(uri: String): Read =
         (resolver.openFileDescriptor(Uri.parse(uri), "r") ?: throw FileNotFoundException(uri)).use { descriptor ->
             FileInputStream(descriptor.fileDescriptor).use { Read(ThemeFileInfo.read(it.channel), descriptor.statSize) }

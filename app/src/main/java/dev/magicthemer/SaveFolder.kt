@@ -44,7 +44,7 @@ class SaveFolder(context: Context, private val preferences: SharedPreferences) {
      * A subfolder with that name never counts: deleting it to "replace" it would remove its contents.
      */
     fun find(tree: Uri, name: String): Uri? =
-        files(tree).firstOrNull { it.second.equals(name, ignoreCase = true) }?.first
+        uniqueFolderFile(files(tree), name)
 
     /** Delete `.partial` files an interrupted save left behind; only Magic Themer's own staging names match. */
     fun removeStalePartials(tree: Uri) {
@@ -65,7 +65,7 @@ class SaveFolder(context: Context, private val preferences: SharedPreferences) {
                     add(DocumentsContract.buildDocumentUriUsingTree(tree, cursor.getString(0)) to name)
                 }
             }
-        }.orEmpty()
+        } ?: error("Cannot list the selected folder.")
     }
 
     /** A new empty document; the provider adds " (1)" when [name] is taken. */
@@ -88,4 +88,10 @@ class SaveFolder(context: Context, private val preferences: SharedPreferences) {
             addFlags(FLAGS or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
         }
     }
+}
+
+internal fun <T> uniqueFolderFile(files: List<Pair<T, String>>, name: String): T? {
+    val matches = files.filter { it.second.equals(name, ignoreCase = true) }
+    check(matches.size <= 1) { "Several documents have that name. Choose a different name." }
+    return matches.singleOrNull()?.first
 }
