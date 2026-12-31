@@ -269,7 +269,7 @@
     <string name="review_unavailable">Comparison unavailable. The verified file changed or could not be read. A new copy can only use sources still available. Choose a different theme name to keep the original.</string>
     <string name="review_copy_hint">Save under a different theme name to keep the original.</string>
     <string name="review_different_copies">The saved files differ. This comparison covers only one of them.</string>
-    <string name="review_need_new_file">Choose a new, empty file to save a separate copy.</string>
+    <string name="review_need_new_file">Choose a new, empty file. No files were changed.</string>
     <string name="name_prompt_update_title">Update “%1$s”?</string>
     <plurals name="name_prompt_update_message">
         <item quantity="one">You already saved a theme with this name, and HONOR Themes shows only one theme per name. Updating replaces this file once the new one is verified:\n\n%1$s\n\nTo keep it, save a separate theme with a new name.</item>

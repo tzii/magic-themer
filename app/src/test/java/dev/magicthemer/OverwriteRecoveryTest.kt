@@ -53,6 +53,16 @@ class OverwriteRecoveryTest {
         assertTrue(directory.listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun pickerFallbackCannotOverwriteAnUnreviewedFile() {
+        for (size in listOf(length, null, 0L)) {
+            rejected { recovery.prepareDestination("Other.hnt", size, null) { original.inputStream() } }
+        }
+        assertTrue(recovery.pending().isEmpty())
+        assertNull(recovery.prepareDestination("New.hwt", null, null) { byteArrayOf().inputStream() })
+        val reviewed = recovery.prepareDestination("Theme.hnt", length, hash) { original.inputStream() }
+        assertEquals(hash, reviewed?.sha256)
+    }
+
     @Test fun replacementRequiresOneMatchingNameAndTheConfirmedBytes() {
         val a = "doc1" to "my.hnt"
         assertEquals("doc1", uniqueFolderFile(listOf(a), "MY.HNT"))

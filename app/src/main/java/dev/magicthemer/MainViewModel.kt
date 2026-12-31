@@ -289,7 +289,9 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
         while (pendingUiActions.isNotEmpty()) {
             runCatching { pendingUiActions.removeFirst().onDiscard() }
         }
-        worker.shutdownNow()
+        // An action can dismiss the review immediately before the Activity finishes.
+        // Drain only cleanup jobs that never started, not the cancelled exports.
+        worker.shutdownNow().filterIsInstance<ReviewCleanup>().forEach { it.run() }
         pendingReview?.close()
         pendingReview = null
         document?.let(ThemeEditor::close)

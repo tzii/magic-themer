@@ -6,6 +6,15 @@ import dev.magicthemer.theme.ThemeDocument
 import dev.magicthemer.theme.ThemeEditor
 import dev.magicthemer.theme.ThemeExportRecord
 import java.io.File
+import java.util.concurrent.Executor
+
+internal fun canStartSave(hasDocument: Boolean, hasPack: Boolean, hasChoices: Boolean, recipeId: String?): Boolean =
+    hasDocument || hasPack || hasChoices || recipeId != null
+
+internal class ReviewCleanup(private val close: () -> Unit) : Runnable {
+    override fun run() = close()
+    fun enqueue(worker: Executor) = worker.execute(this)
+}
 
 /** Null file means the private working copy of the opened theme is the baseline. */
 internal data class ReviewSource(val file: ThemeCopies.Copy?, val saved: SavedTheme?) {
@@ -18,7 +27,7 @@ internal data class ReviewSource(val file: ThemeCopies.Copy?, val saved: SavedTh
             val expected = selected?.sha256?.takeIf { it.isNotBlank() } ?: openedHash
             // A plain edit already retains the opened theme's icons, but it does not
             // preserve picks from a different version found under the same name.
-            if (openedHash != null && !hasPack && own.all { it.sha256 == expected }) return null
+            if (openedHash != null && expected == openedHash && !hasPack && own.all { it.sha256 == openedHash }) return null
             val earlier = own.firstOrNull { expected == null || it.sha256 == expected }
             if (earlier != null) return ReviewSource(earlier, selected?.takeIf { it.sha256 == earlier.sha256 }
                 ?: saved.firstOrNull { it.sha256 == earlier.sha256 })

@@ -66,12 +66,32 @@ class ThemeCopiesTest {
         assertEquals(saved, source.saved)
     }
 
-    @Test fun subsequentEditsCanUpdateTheFileJustSavedFromAnOpenedTheme() {
+    @Test fun aLaterDescriptionEditMustRecoverPicksFromTheLastSaveEvenWithoutAPack() {
         val current = saved.copy(id = "new", sha256 = other.sha256, documentUri = other.uri, recipe = null)
         val files = listOf(other)
         fun find(pack: Boolean) = ReviewSource.find(files, listOf(current, saved), current.id, "One", "Me", first.sha256, pack)
-        assertNull(find(false))
+        assertEquals(ReviewSource(other, current), find(false))
         assertEquals(ReviewSource(other, current), find(true))
+        val picks = PackUpdate.Picks(setOf("org.app"), emptyList(), emptyList(), emptySet(), setOf("org.app"))
+        assertEquals(setOf("org.app"), picks.protectedPackages())
+    }
+
+    @Test fun missingPrivateImagesDoNotDisableReviewOfTheSavedArchive() {
+        assertTrue(canStartSave(false, false, false, saved.id))
+        assertFalse(canStartSave(false, false, false, null))
+        assertEquals(first, ReviewSource.find(listOf(first), listOf(saved), saved.id,
+            "One", "Me", null, false)?.file)
+    }
+
+    @Test fun reviewCleanupRunsOnTheWorkerBeforeTheNextExport() {
+        val queued = mutableListOf<Runnable>()
+        val events = mutableListOf<String>()
+        val worker = java.util.concurrent.Executor { queued.add(it) }
+        ReviewCleanup { events.add("close") }.enqueue(worker)
+        worker.execute { events.add("export") }
+        assertTrue(events.isEmpty())
+        queued.forEach { it.run() }
+        assertEquals(listOf("close", "export"), events)
     }
 
     @Test fun knowsTheFolderHonorThemesReads() {

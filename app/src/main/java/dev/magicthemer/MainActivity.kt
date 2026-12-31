@@ -2079,7 +2079,7 @@ class MainActivity : AppCompatActivity() {
             if (vm.pendingReview !== review) return@PackReviewDialog
             vm.pendingReview = null
             reviewDialog = null
-            review.close(accepted = action == ReviewAction.SAVE)
+            ReviewCleanup { review.close(accepted = action == ReviewAction.SAVE) }.enqueue(vm.worker)
             when (action) {
                 ReviewAction.CANCEL -> status.setText(R.string.status_save_cancelled)
                 ReviewAction.TOGGLE -> stageReview(request.copy(keepPicks = !request.keepPicks))
@@ -2332,13 +2332,12 @@ class MainActivity : AppCompatActivity() {
                 ensure(ThemeExportHistory.hex(expectedHash) == pending.sha256, R.string.error_update_changed, themeTitle)
             }
             var verifiedName: String? = null
-            // The picker hands back the existing file when the user confirms overwriting it. Keep a
-            // private copy, so a failed save puts it back instead of leaving it truncated or deleted.
+            // Only a reviewed target can be backed up and replaced. Every other picker
+            // destination must be empty, including after a rename or format change.
             if (vm.copyOnly) {
-                ensure(replacements.isEmpty() && folder?.replacing == null && (picked == null || emptyDocument(picked)),
-                    R.string.review_need_new_file)
+                ensure(replacements.isEmpty() && folder?.replacing == null, R.string.review_need_new_file)
             }
-            val overwriteBackup = picked?.takeUnless { vm.copyOnly }?.let { backupOverwrittenDocument(it, updating?.sha256) }
+            val overwriteBackup = picked?.let { backupOverwrittenDocument(it, updating?.sha256) }
             var destination = picked ?: runCatching { saveFolder.create(folder!!.tree, folder.name) }.getOrNull()
                 ?: throw failure(R.string.error_folder_unwritable)
             if (picked == null) {
@@ -2537,9 +2536,9 @@ class MainActivity : AppCompatActivity() {
     }.getOrDefault(false)
 
     private fun backupOverwrittenDocument(uri: Uri, knownHash: String?): OverwriteRecovery.Copy? = try {
-        recovery.backup(savedDocumentInfo(uri).first, documentSize(uri), knownHash) { contentResolver.openInputStream(uri) }
+        recovery.prepareDestination(savedDocumentInfo(uri).first, documentSize(uri), knownHash) { contentResolver.openInputStream(uri) }
     } catch (_: Exception) {
-        throw failure(R.string.error_overwrite_backup)
+        throw failure(if (knownHash == null) R.string.review_need_new_file else R.string.error_overwrite_backup)
     }
 
     private fun restoreOverwritten(target: Uri, backup: OverwriteRecovery.Copy): Boolean =
@@ -5416,7 +5415,7 @@ class MainActivity : AppCompatActivity() {
         if (!::saveButton.isInitialized) return
         val activePack = if (document == null) packData else appliedPack
         choosePackButton.isEnabled = !busy; importButton.isEnabled = !busy; changeSourceButton.isEnabled = !busy
-        saveButton.isEnabled = !busy && (document != null || packData != null || choices.isNotEmpty() ||
+        saveButton.isEnabled = !busy && (canStartSave(document != null, packData != null, choices.isNotEmpty(), vm.recipeId) ||
             (systemIcons != SystemIconStyle.PACK && apps.any { SystemIconStyle.covers(it.packageName, it.systemApp) }))
         applyPackButton.isEnabled = !busy && document != null && packData != null
         batchAiButton.isEnabled = !busy
