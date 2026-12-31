@@ -1254,7 +1254,7 @@ class MainActivity : AppCompatActivity() {
             addOption(R.string.action_use_original, outlined = true) { useOriginal(target.packageName) }
             if (target.packageName in choices || target.packageName in removedPackages) {
                 addOption(R.string.action_reset, outlined = true) {
-                    choices.remove(target.packageName); removedPackages.remove(target.packageName); saveSession(); refreshUi()
+                    resetChoice(target.packageName)
                     status.text = getString(R.string.status_icon_reset, target.label)
                 }
             }
@@ -1273,7 +1273,7 @@ class MainActivity : AppCompatActivity() {
                 getString(R.string.action_ask_ai) to { openAiIconAssistant(target) },
             ),
             actions = listOf(getString(R.string.action_use_original) to { useOriginal(target.packageName) }, getString(R.string.action_reset) to {
-                choices.remove(target.packageName); removedPackages.remove(target.packageName); saveSession(); refreshUi()
+                resetChoice(target.packageName)
                 status.text = getString(R.string.status_icon_reset, target.label)
             }),
             onSelect = { item -> assign(target, data, item.key) })
@@ -1311,6 +1311,13 @@ class MainActivity : AppCompatActivity() {
         AppCategory.TRAVEL -> getString(R.string.category_travel)
         AppCategory.TOOLS -> getString(R.string.category_tools)
         null -> ""
+    }
+
+    private fun resetChoice(packageName: String) {
+        choices.remove(packageName)
+        removedPackages.remove(packageName)
+        vm.resetPackages.add(packageName)
+        saveSession(); refreshUi()
     }
 
     private fun useOriginal(packageName: String) {
@@ -1531,7 +1538,7 @@ class MainActivity : AppCompatActivity() {
                     val old = document
                     vm.recipeId = null
                     vm.sourceUri = uri.toString()
-                    document = imported; appliedPack = null; choices.clear(); removedPackages.clear()
+                    document = imported; appliedPack = null; choices.clear(); removedPackages.clear(); vm.resetPackages.clear()
                     vm.lastExportedIconCount = 0; vm.lastExportedPackLabel = ""
                     wallpaperFile = null; wallpaperLabel = ""
                     // An opened theme keeps its look until the user asks for another.
@@ -1587,7 +1594,7 @@ class MainActivity : AppCompatActivity() {
         } else {
             (title.isNotEmpty() && title != packTitle() && title != DEFAULT_TITLE) || designer != defaultDesigner() || brief.isNotEmpty()
         }
-        return edited && workFingerprint() != preferences.getString(SAVED_FINGERPRINT, null)
+        return vm.resetPackages.isNotEmpty() || (edited && workFingerprint() != preferences.getString(SAVED_FINGERPRINT, null))
     }
 
     private fun confirmDiscard(message: Int, action: () -> Unit) {
@@ -1600,7 +1607,7 @@ class MainActivity : AppCompatActivity() {
     private fun newTheme() {
         vm.recipeId = null
         val old = document
-        document = null; vm.sourceUri = null; appliedPack = null; choices.clear(); removedPackages.clear()
+        document = null; vm.sourceUri = null; appliedPack = null; choices.clear(); removedPackages.clear(); vm.resetPackages.clear()
         importedCustomizations.clear(); importedHistoryMatched = false
         vm.lastExportedIconCount = 0; vm.lastExportedPackLabel = ""
         wallpaperFile = null; wallpaperLabel = ""
@@ -1668,7 +1675,7 @@ class MainActivity : AppCompatActivity() {
         val repair = source.compatibilityRepairAvailable && repairCompatibility.isChecked
         // An older or author's preview replaced on request is itself an edit.
         val previewOutdated = !repair && refreshPreview.isChecked && source.iconEntries.isNotEmpty() && !source.hasCurrentGeneratedPreview
-        return choices.isNotEmpty() || removedPackages.isNotEmpty() || appliedPack != null || repair || previewOutdated ||
+        return choices.isNotEmpty() || removedPackages.isNotEmpty() || vm.resetPackages.isNotEmpty() || appliedPack != null || repair || previewOutdated ||
             iconShape.isActive || systemIcons != SystemIconStyle.PACK ||
             wallpaperFile?.takeIf(::isPrivateName) != null || designerInput.text.toString() != source.designer || briefInput.text.toString() != source.briefInfo
     }
@@ -1700,6 +1707,7 @@ class MainActivity : AppCompatActivity() {
         val systemStyle = systemIcons
         val keptCustomIcons = if (source == null || replaceAll) emptySet() else importedCustomizations.toSet()
         val assignments = choices.toMap()
+        val reset = vm.resetPackages.toSet()
         val wallpaperSource = wallpaperFile?.takeIf(::isPrivateName)?.let { File(wallpaperDir, it) }
         val hasEdits = source != null && hasThemeEdits(source)
         // Keep an imported theme's preview unless it is being repaired or refreshed after edits.
@@ -1742,7 +1750,7 @@ class MainActivity : AppCompatActivity() {
             val picks = before?.let {
                 val history = vmRef.exportHistory.find(it.sourceSha256, it.iconsSha256)
                 PackUpdate.Picks(history?.customizedPackages.orEmpty(), previous?.choices.orEmpty(),
-                    currentChoices, removed, it.iconEntries.keys)
+                    currentChoices, removed, it.iconEntries.keys, reset)
             }
             val wallpaper = wallpaperSource?.let { file -> if (file.isFile) file.readBytes() else throw userFailure(appCtx, R.string.error_wallpaper_missing) }
             val selected = buildExportCandidates(vmRef, appCtx, base, assignments, exportApps, exportPacks, includeAll,
@@ -2313,6 +2321,7 @@ class MainActivity : AppCompatActivity() {
         val unreachable = vm.unreachableCopies
         val editorTitle = titleInput.text.toString().trim()
         val editorDesigner = designerInput.text.toString()
+        val resetKey = "reset:${sessionKey()}"
         beginTask(TASK_SAVE, getString(R.string.status_saving_file))
         background(R.string.error_save_failed) {
             val pending = preferences.getString(PENDING_SAVED, null)?.let(SavedThemeLibrary::parse)
@@ -2477,7 +2486,7 @@ class MainActivity : AppCompatActivity() {
             // Settle the saved state here, not only in ui {}, which is dropped if the activity is gone by now.
             file.delete()
             preferences.edit().putString(SAVED_FINGERPRINT, preferences.getString(PENDING_FINGERPRINT, null))
-                .remove(PENDING_SAVED).remove("pendingExport").remove(RUNNING_TASK).apply()
+                .remove(PENDING_SAVED).remove("pendingExport").remove(RUNNING_TASK).remove(resetKey).apply()
             val updated = (updating != null && !keptBoth) || removed.isNotEmpty()
             val newName = if (picked != null && updating == null) fileTitleMismatch(filename, themeTitle) else null
             val notes = buildList {
@@ -2492,6 +2501,7 @@ class MainActivity : AppCompatActivity() {
             ui {
                 // Further edits in this session start from the version we just verified.
                 if (document != null || vm.recipeId != null) vm.recipeId = pending?.id
+                vm.resetPackages.clear()
                 if (vm.copyOnly) titleInput.setText(themeTitle)
                 pendingExport = null; vm.pendingReplacements = emptyList(); vm.unreachableCopies = emptyList(); persist()
                 setBusy(false, getString(R.string.status_verified_save, pendingReport, filename ?: getString(R.string.status_saved_file_fallback), expectedBytes))
@@ -2836,7 +2846,7 @@ class MainActivity : AppCompatActivity() {
         val recipe = theme.recipe ?: return
         fun applyRecipe(host: MainActivity) {
             host.vm.recipeId = theme.id
-            host.choices.clear(); host.removedPackages.clear()
+            host.choices.clear(); host.removedPackages.clear(); host.vm.resetPackages.clear()
             recipe.choices.forEach { choice ->
                 if (choice.isCustomImage) {
                     if (isPrivateName(choice.drawable) && File(host.customIconsDir, choice.drawable).isFile) {
@@ -5218,12 +5228,17 @@ class MainActivity : AppCompatActivity() {
         if (!initialized) return
         val json = JSONObject()
         choices.forEach { (pkg, choice) -> json.put(pkg, JSONObject().put("pack", choice.pack).put("drawable", choice.drawable)) }
+        vm.resetPackages.removeAll(choices.keys)
+        vm.resetPackages.removeAll(removedPackages)
         preferences.edit().putString("choices:${sessionKey()}", json.toString())
+            .putStringSet("reset:${sessionKey()}", vm.resetPackages.toSet())
             .putString("removed:${sessionKey()}", JSONArray(removedPackages.toList()).toString()).apply()
     }
 
     private fun restoreSession() {
         choices.clear(); removedPackages.clear()
+        vm.resetPackages.clear()
+        vm.resetPackages.addAll(preferences.getStringSet("reset:${sessionKey()}", null).orEmpty())
         val json = runCatching { JSONObject(preferences.getString("choices:${sessionKey()}", "{}") ?: "{}") }.getOrNull()
         json?.keys()?.forEach { pkg ->
             val choice = json.optJSONObject(pkg) ?: return@forEach
@@ -5320,6 +5335,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun migrateSession(oldName: String, newName: String) {
         preferences.edit().putString("choices:$newName", preferences.getString("choices:$oldName", "{}"))
+            .putStringSet("reset:$newName", preferences.getStringSet("reset:$oldName", null))
             .putString("removed:$newName", preferences.getString("removed:$oldName", "[]")).apply()
     }
 

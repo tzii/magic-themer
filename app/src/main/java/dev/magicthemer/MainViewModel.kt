@@ -139,6 +139,7 @@ internal class MainViewModel(application: Application) : AndroidViewModel(applic
 
     val choices: LinkedHashMap<String, Choice> = linkedMapOf()
     val removedPackages: LinkedHashSet<String> = linkedSetOf()
+    val resetPackages = mutableSetOf<String>()
     val importedCustomizations: LinkedHashSet<String> = linkedSetOf()
     var importedHistoryMatched: Boolean = false
 
