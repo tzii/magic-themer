@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.10.0-rc.1
+## 0.10.0
 
 - **Icon shape**: give every icon in a theme the same outline (squircle, rounded square, circle or teardrop) with a live preview. Rounded squares have an adjustable roundness. Tiles are extended to fill the new shape and free-standing glyphs get a plain tile, so no second edge shows. The shape also applies to apps the theme doesn't cover, and to opened themes.
 - **Adjustable in HONOR Themes**: optionally export rounded squares so HONOR Themes' own **Icon rounding** slider can change the corners later. Tested on a Magic V5 with MagicOS 11.
 - **Light and dark HONOR system apps**: redraw the phone's own system icons as a matching light or dark set. MagicOS can't switch a theme's icons with dark mode, so each version is saved as its own theme.
+- **Review icon changes before updating**: preview added, changed and removed icons side by side when updating a saved theme or applying a pack to an opened theme. **Keep my picks** starts on by default (while still honoring explicit icon resets across process restarts), and **Save separately** keeps the earlier copy untouched.
+- **Recover interrupted overwrites**: keeps a verified private recovery copy if an update fails mid-write, enforces safe archive limits, and binds reviewed updates to the exact target archive and title.
 - **AI grids split by themselves**: after **Share to AI**, sharing the finished grid back to Magic Themer opens the split view instead of asking for one app.
 - **Share to AI** no longer lists Magic Themer itself.
 

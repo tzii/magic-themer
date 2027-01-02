@@ -20,8 +20,8 @@ android {
         applicationId = "com.tzii.magicthemer"
         minSdk = 26
         targetSdk = 37
-        versionCode = 14
-        versionName = "0.10.0-rc.1"
+        versionCode = 15
+        versionName = "0.10.0"
     }
 
     signingConfigs {

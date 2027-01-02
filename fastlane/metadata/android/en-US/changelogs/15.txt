@@ -1,0 +1,4 @@
+- Icon shape: uniform squircle, rounded square, circle or teardrop outlines with live preview, plus optional HONOR Themes rounding slider support.
+- Light and dark sets of HONOR system icons.
+- Review icon changes side by side before updating a theme, with Keep my picks on by default, explicit reset persistence, Save separately and overwrite recovery.
+- AI grids shared back to the app now split into icons automatically.
